@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M0 (Skeleton, data, and CI) — complete.
-- **Last done:** M0 (`5688bd9`): package `DateFormat` with the swift-tz dependency (pinned `exact: "0.1.1"`), `scripts/check.sh` (with `scripts/run-bounded.py`), `scripts/fetch-spec.sh`, `.github/workflows/ci.yml` (actions pinned to SHAs, `contents: read`), the vendored CLDR 49.1 data with `SOURCE.md` and `CHECKSUMS.json`, the table generator (`scripts/gen-tables.py` → `Sources/DateFormat/Generated/*.swift`), `scripts/make-fixtures.py` and its committed output (52416 ICU-made cases), and a harness that prints the pass count. Every case fails at first (the library formats nothing yet), so all 52416 are listed in `expected-failures.txt`. **Starting pass counts: 0/52416.** `scripts/check.sh` passes locally.
-- **Next step:** M1 (Calendar fields and patterns), as `ROADMAP.md` describes it.
+- **Current milestone:** M1 (Calendar fields and patterns) — in progress.
+- **Last done:** M1 step 2 (`f3fcce1`): pattern parser (LDML Part 4 field letters with widths, quoted literals), pattern formatter (every field letter's widths), the public `DateFormat` API, explicit-pattern fixtures (533988 cases total), and the harness formats the explicit-pattern cases through the library — 88166 pass, removed from expected-failures.txt. 14 PatternTests + 9 CalendarFieldsTests. check.sh green.
+- **Next step:** M1 done-when — section-named tests cover each letter (done) and every fixture made from an explicit pattern passes (done for the implemented patterns; the remaining pattern cases need the locale month/weekday names wired, M2). Then M2.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer
