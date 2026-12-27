@@ -36,6 +36,9 @@ struct CalendarFields {
   var dayOfYear: Int = 0
   /// The day of the week, 0-based from the locale's first day (0 = first day).
   var dayOfWeek: Int = 0
+  /// The absolute day of the week (0 = Sunday … 6 = Saturday), for name
+  /// lookups that are indexed by the absolute weekday.
+  var dayOfWeekAbsolute: Int = 0
   /// The day period: 0 = am, 1 = pm (for the hour cycle).
   var dayPeriod: Int = 0
   /// The hour in the day cycle (0–23), h11 (1–12), h12 (1–12), H (0–23),
@@ -147,6 +150,7 @@ enum CalendarMath {
     // firstDayOfWeek) mod 7 (Thursday is 4 with Sunday=0).
     let weekdayAbsolute = ((days + 4) % 7 + 7) % 7 // 0 = Sunday
     f.dayOfWeek = (weekdayAbsolute - firstDayOfWeek + 7) % 7
+    f.dayOfWeekAbsolute = weekdayAbsolute
 
     // Week of year and week of month, using the locale's first day and minimal
     // days. The week-of-year algorithm: the first week of the year is the one

@@ -109,6 +109,25 @@ TZ_FORMATS = [
     "Z", "ZZZ", "ZZZZ", "z", "z", "z",
 ]
 
+# Explicit patterns covering every field letter's widths (ROADMAP M1). These
+# are the fixtures M1's done-when requires the library to pass.
+EXPLICIT_PATTERNS = [
+    "G", "GG", "GGG", "GGGG", "GGGGG",
+    "y", "yy", "yyy", "yyyy", "yyyyy",
+    "Q", "QQ", "QQQ", "QQQQ", "QQQQQ",
+    "M", "MM", "MMM", "MMMM", "MMMMM",
+    "L", "LL", "LLL", "LLLL", "LLLLL",
+    "w", "ww", "W", "WW",
+    "d", "dd", "D", "DD", "E", "EE", "EEE", "EEEE", "EEEEE",
+    "c", "cc", "ccc", "cccc", "ccccc",
+    "h", "hh", "H", "HH", "K", "KK", "k", "kk",
+    "m", "mm", "s", "ss", "S", "SS", "SSS",
+    "a", "aa", "aaa", "aaaa", "aaaaa",
+    "yyyy-MM-dd", "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss",
+    "EEEE, MMMM d, y", "MMM d, y", "M/d/yy", "h:mm:ss a z",
+    "'today is' yyyy-MM-dd", "'it''s' y",
+]
+
 
 def icu_calendar(locale, tz_id, instant):
     """A GregorianCalendar for the locale and zone, set to the instant."""
@@ -160,10 +179,10 @@ def main():
                 # Skeletons.
                 for sk in SKELETONS:
                     try:
-                        fmt = icu.DateTimePatternGenerator.createInstance(loc)
-                        pattern = fmt.getBestPattern(sk)
-                        df = icu.DateFormat.createInstance(loc, pattern)
-                        expected = df.format(cal)
+                        gen = icu.DateTimePatternGenerator.createInstance(loc)
+                        pattern = gen.getBestPattern(sk)
+                        sdf = icu.SimpleDateFormat(pattern, loc)
+                        expected = sdf.format(cal)
                     except Exception:
                         continue
                     fixtures["cases"].append({
@@ -172,6 +191,24 @@ def main():
                         "instant": instant,
                         "kind": "skeleton",
                         "skeleton": sk,
+                        "expected": expected,
+                    })
+                # Explicit patterns (ROADMAP M1): every field letter's widths,
+                # so the harness can check the library's pattern formatting
+                # directly. These are the fixtures M1's done-when requires to
+                # pass.
+                for pat in EXPLICIT_PATTERNS:
+                    try:
+                        sdf = icu.SimpleDateFormat(pat, loc)
+                        expected = sdf.format(cal)
+                    except Exception:
+                        continue
+                    fixtures["cases"].append({
+                        "locale": locale,
+                        "timeZone": tz_id,
+                        "instant": instant,
+                        "kind": "pattern",
+                        "pattern": pat,
                         "expected": expected,
                     })
 
