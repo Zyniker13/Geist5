@@ -1,7 +1,7 @@
 # Status
 
 - **Current milestone:** M0 (Skeleton, data, and CI) — complete.
-- **Last done:** M0 (`<commit>`): package `DateFormat` with the swift-tz dependency (pinned `exact: "0.1.1"`), `scripts/check.sh` (with `scripts/run-bounded.py`), `scripts/fetch-spec.sh`, `.github/workflows/ci.yml` (actions pinned to SHAs, `contents: read`), the vendored CLDR 49.1 data with `SOURCE.md` and `CHECKSUMS.json`, the table generator (`scripts/gen-tables.py` → `Sources/DateFormat/Generated/*.swift`), `scripts/make-fixtures.py` and its committed output (52416 ICU-made cases), and a harness that prints the pass count. Every case fails at first (the library formats nothing yet), so all 52416 are listed in `expected-failures.txt`. **Starting pass counts: 0/52416.** `scripts/check.sh` passes locally.
+- **Last done:** M0 (`5688bd9`): package `DateFormat` with the swift-tz dependency (pinned `exact: "0.1.1"`), `scripts/check.sh` (with `scripts/run-bounded.py`), `scripts/fetch-spec.sh`, `.github/workflows/ci.yml` (actions pinned to SHAs, `contents: read`), the vendored CLDR 49.1 data with `SOURCE.md` and `CHECKSUMS.json`, the table generator (`scripts/gen-tables.py` → `Sources/DateFormat/Generated/*.swift`), `scripts/make-fixtures.py` and its committed output (52416 ICU-made cases), and a harness that prints the pass count. Every case fails at first (the library formats nothing yet), so all 52416 are listed in `expected-failures.txt`. **Starting pass counts: 0/52416.** `scripts/check.sh` passes locally.
 - **Next step:** M1 (Calendar fields and patterns), as `ROADMAP.md` describes it.
 - **Blocked on:** nothing.
 
