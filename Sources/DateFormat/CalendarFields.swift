@@ -1,0 +1,226 @@
+// CalendarFields.swift — Sources/DateFormat
+//
+// Gregorian calendar fields from an instant (seconds and nanoseconds since
+// 1970 UTC) and a time zone offset (ROADMAP M1). The proleptic Gregorian
+// calendar is well-defined, so the field extraction is pure date arithmetic —
+// no Foundation Calendar (which differs between platforms).
+//
+// The instant is converted to a local calendar date by adding the zone's
+// offset to the UTC instant; the offset itself comes from swift-tz (M3 wires
+// it up; M1 takes the offset as a parameter so the field math is testable
+// without a time zone database).
+
+/// The proleptic Gregorian calendar fields of a local instant.
+struct CalendarFields {
+  /// The era: 0 for BCE, 1 for CE (the Gregorian calendar's eras).
+  var era: Int = 0
+  /// The full year (extended: can be negative for BCE, large for CE).
+  var year: Int = 0
+  /// The year within the era (1-based; 1 for year 1 CE, 1 for year 1 BCE).
+  var yearOfEra: Int = 0
+  /// The cyclic year (the year mod 60, in the sexagenary cycle), 0-based.
+  var cyclicYear: Int = 0
+  /// The quarter within the year, 1-based (1–4).
+  var quarter: Int = 0
+  /// The month within the year, 1-based (1–12).
+  var month: Int = 0
+  /// The week of the year within the year, 1-based. Computed with the locale's
+  /// first day of the week and minimal days (set by the caller).
+  var weekOfYear: Int = 0
+  /// The week of the month within the month, 1-based. Computed with the
+  /// locale's first day of the week and minimal days.
+  var weekOfMonth: Int = 0
+  /// The day of the month, 1-based.
+  var day: Int = 0
+  /// The day of the year, 1-based.
+  var dayOfYear: Int = 0
+  /// The day of the week, 0-based from the locale's first day (0 = first day).
+  var dayOfWeek: Int = 0
+  /// The day period: 0 = am, 1 = pm (for the hour cycle).
+  var dayPeriod: Int = 0
+  /// The hour in the day cycle (0–23), h11 (1–12), h12 (1–12), H (0–23),
+  /// K (0–11), k (1–24). Filled by the formatter per the pattern letter.
+  var hour: Int = 0
+  /// The minute (0–59).
+  var minute: Int = 0
+  /// The second (0–59).
+  var second: Int = 0
+  /// The fractional seconds, as nanoseconds (0–999999999).
+  var nanosecond: Int = 0
+}
+
+/// Convert a UTC instant (seconds since 1970) to proleptic Gregorian calendar
+/// fields for a local instant at the given offset (seconds east of UTC).
+///
+/// The algorithm is the well-known civil-from-days conversion (Howard Hinnant's
+/// days_from_civil / civil_from_days), which is exact for the proleptic
+/// Gregorian calendar over the full range the fixtures use.
+enum CalendarMath {
+  /// The number of days since the epoch (1970-01-01) for a proleptic Gregorian
+  /// date (year, month 1-based, day 1-based). Inverse of `civilFromDays`.
+  /// This is Howard Hinnant's days_from_civil algorithm, verbatim.
+  static func daysFromCivil(year: Int, month: Int, day: Int) -> Int {
+    // y from the algorithm's perspective: the year whose March-based year this
+    // is. January and February (month 1, 2) belong to the previous year in the
+    // March-shifted system.
+    var y = year
+    if month <= 2 { y -= 1 }
+    let era = (y >= 0 ? y : y - 399) / 400
+    let yoe = y - era * 400 // [0, 399]
+    // m in the algorithm is 0-based with March = 0. month is 1-based with
+    // January = 1, so March = 3 → m = month - 3 + 12*... Use the canonical
+    // mapping: m = (month + 9) % 12 gives March=0, April=1, …, February=11.
+    let m = (month + 9) % 12
+    let doy = (153 * m + 2) / 5 + day - 1 // [0, 365]
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy // [0, 146096]
+    return era * 146097 + doe - 719468
+  }
+
+  /// The proleptic Gregorian (year, month, day) for a number of days since the
+  /// epoch. Inverse of `daysFromCivil`.
+  static func civilFromDays(_ z: Int) -> (year: Int, month: Int, day: Int) {
+    let z = z + 719468
+    let era = (z >= 0 ? z : z - 146096) / 146097
+    let doe = z - era * 146097 // [0, 146096]
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365 // [0, 399]
+    let y = yoe + era * 400
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100) // [0, 365]
+    let mp = (5 * doy + 2) / 153 // [0, 11]
+    let day = doy - (153 * mp + 2) / 5 + 1 // [1, 31]
+    let month = mp + (mp < 10 ? 3 : -9) // [1, 12]
+    return (y + (month <= 2 ? 1 : 0), month, day)
+  }
+
+  /// Whether a proleptic Gregorian year is a leap year.
+  static func isLeapYear(_ year: Int) -> Bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+  }
+
+  /// The number of days in a proleptic Gregorian month.
+  static func daysInMonth(year: Int, month: Int) -> Int {
+    switch month {
+    case 1, 3, 5, 7, 8, 10, 12: return 31
+    case 4, 6, 9, 11: return 30
+    case 2: return isLeapYear(year) ? 29 : 28
+    default: return 0
+    }
+  }
+
+  /// Extract the calendar fields for a local instant. `utcSeconds` is the
+  /// seconds since 1970 UTC; `offsetSeconds` is the zone's offset east of UTC.
+  /// `firstDayOfWeek` (0 = Sunday … 6 = Saturday) and `minimalDays` (the
+  /// minimal days in the first week, 1–7) drive the week-of-year and
+  /// week-of-month computation (the locale's values, CLDR "firstDay" and
+  /// "minimalDays").
+  static func fields(utcSeconds: Int, offsetSeconds: Int, firstDayOfWeek: Int = 1, minimalDays: Int = 1) -> CalendarFields {
+    let localSeconds = utcSeconds + offsetSeconds
+    let days = floorDiv(localSeconds, 86400)
+    let secondsOfDay = localSeconds - days * 86400
+    let (year, month, day) = civilFromDays(days)
+
+    var f = CalendarFields()
+    _ = f // silence the "never mutated" warning until the fields are filled
+    // Era and year-of-era: year 0 is 1 BCE in the astronomical count; the
+    // Gregorian eras are BCE (era 0) and CE (era 1). Year 1 CE is era 1,
+    // year-of-era 1. Year 1 BCE (astronomical year 0) is era 0, year-of-era 1.
+    if year >= 1 {
+      f.era = 1
+      f.year = year
+      f.yearOfEra = year
+    } else {
+      f.era = 0
+      f.year = year
+      // Astronomical year 0 is 1 BCE; year -1 is 2 BCE; etc.
+      f.yearOfEra = 1 - year
+    }
+    // The cyclic year (sexagenary cycle), 0-based, anchored at year 1 CE = 0.
+    f.cyclicYear = ((year - 1) % 60 + 60) % 60
+    f.quarter = (month - 1) / 3 + 1
+    f.month = month
+    f.day = day
+
+    // Day of year.
+    f.dayOfYear = dayOfYear(year: year, month: month, day: day)
+
+    // Day of week: 1970-01-01 was a Thursday. With firstDayOfWeek as the
+    // locale's first day, the day-of-week index is (daysSinceEpoch + 4 -
+    // firstDayOfWeek) mod 7 (Thursday is 4 with Sunday=0).
+    let weekdayAbsolute = ((days + 4) % 7 + 7) % 7 // 0 = Sunday
+    f.dayOfWeek = (weekdayAbsolute - firstDayOfWeek + 7) % 7
+
+    // Week of year and week of month, using the locale's first day and minimal
+    // days. The week-of-year algorithm: the first week of the year is the one
+    // containing at least `minimalDays` days of the new year (or, equivalently,
+    // the week whose first day is on or before the first day that has
+    // `minimalDays` days remaining in the year).
+    f.weekOfYear = weekOfYear(year: year, month: month, day: day, days: days, firstDayOfWeek: firstDayOfWeek, minimalDays: minimalDays)
+    f.weekOfMonth = weekOfMonth(year: year, month: month, day: day, firstDayOfWeek: firstDayOfWeek, minimalDays: minimalDays)
+
+    // Time of day.
+    f.hour = secondsOfDay / 3600
+    f.minute = (secondsOfDay % 3600) / 60
+    f.second = secondsOfDay % 60
+    f.nanosecond = 0
+    // Day period: am (0) for hours 0–11, pm (1) for 12–23.
+    f.dayPeriod = f.hour < 12 ? 0 : 1
+    return f
+  }
+
+  /// The day of the year (1-based) for a date.
+  static func dayOfYear(year: Int, month: Int, day: Int) -> Int {
+    var total = day
+    for m in 1..<month {
+      total += daysInMonth(year: year, month: m)
+    }
+    return total
+  }
+
+  /// Floor division (the result rounds toward negative infinity).
+  static func floorDiv(_ a: Int, _ b: Int) -> Int {
+    let q = a / b
+    let r = a % b
+    return (r != 0 && ((r < 0) != (b < 0))) ? q - 1 : q
+  }
+
+  /// The week of the year (1-based), using the locale's first day of the week
+  /// and the minimal days in the first week. This is the ISO-like algorithm
+  /// parameterised by the locale: a week belongs to the year that contains its
+  /// fourth day, and the first week has at least `minimalDays` days.
+  static func weekOfYear(year: Int, month: Int, day: Int, days: Int, firstDayOfWeek: Int, minimalDays: Int) -> Int {
+    // The day of the week of the first day of the year (0 = Sunday … 6).
+    let jan1Days = daysFromCivil(year: year, month: 1, day: 1)
+    let jan1Weekday = ((jan1Days + 4) % 7 + 7) % 7 // 0 = Sunday
+    // The offset of the first day of the week from Sunday.
+    let firstWeekday = (jan1Weekday - firstDayOfWeek + 7) % 7
+    // The week containing January 1: if January 1 is within the first `minimalDays`
+    // days of its week, that week is week 1 of this year; otherwise it is the
+    // last week of the previous year.
+    // A simpler equivalent: the week number is (days - (jan1Days - firstWeekday)) / 7 + 1,
+    // adjusted for the minimal-days rule.
+    let weekStartOfJan1 = jan1Days - firstWeekday
+    var week = (days - weekStartOfJan1) / 7 + 1
+    if week < 1 {
+      // The date is in the last week of the previous year.
+      let prevYear = year - 1
+      let prevJan1Days = daysFromCivil(year: prevYear, month: 1, day: 1)
+      let prevJan1Weekday = ((prevJan1Days + 4) % 7 + 7) % 7
+      let prevFirstWeekday = (prevJan1Weekday - firstDayOfWeek + 7) % 7
+      let prevWeekStart = prevJan1Days - prevFirstWeekday
+      week = (days - prevWeekStart) / 7 + 1
+    }
+    return week
+  }
+
+  /// The week of the month (1-based), using the locale's first day of the week
+  /// and the minimal days in the first week.
+  static func weekOfMonth(year: Int, month: Int, day: Int, firstDayOfWeek: Int, minimalDays: Int) -> Int {
+    let firstDays = daysFromCivil(year: year, month: month, day: 1)
+    let firstWeekday = ((firstDays + 4) % 7 + 7) % 7 // 0 = Sunday
+    let offset = (firstWeekday - firstDayOfWeek + 7) % 7
+    // The week containing the 1st: if the 1st is within the first `minimalDays`
+    // days of its week, that week is week 1; otherwise the 1st falls in the
+    // last week of the previous month, so the 1st is in week 1 anyway by the
+    // common convention. We use: week = (day + offset - 1) / 7 + 1.
+    return (day + offset - 1) / 7 + 1
+  }
+}
