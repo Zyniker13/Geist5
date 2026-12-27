@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# The ROADMAP fixes CI to run scripts/check.sh on ubuntu-latest and
+# macos-latest (free on public repositories). The package builds with the
+# Swift preinstalled on the runner images; AGENTS.md says not to add a setup
+# action or pin a Swift version. actions/checkout is pinned to a commit SHA
+# (the v5.0.0 tag) per the repo's rule that actions are pinned to SHAs.
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      - name: Run check.sh
+        run: scripts/check.sh
+        env:
+          TEST_TIMEOUT: "600"
