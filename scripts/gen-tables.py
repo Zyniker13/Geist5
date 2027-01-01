@@ -39,9 +39,9 @@ MAIN = os.path.join(DATA, "main")
 # the vendored data covers these.
 LOCALES = [
     "ar", "bg", "ca", "cs", "da", "de", "el", "en", "en-GB", "en-IN", "es",
-    "fi", "fr", "hr", "hi", "hu", "id", "it", "ja", "ko", "ms", "my", "nb",
-    "nl", "pl", "pt", "ro", "ru", "sr", "sv", "th", "tr", "uk", "vi", "zh",
-    "root",
+    "fa", "fi", "fr", "he", "hr", "hi", "hu", "id", "it", "ja", "ko", "ms",
+    "my", "nb", "nl", "pl", "pt", "ro", "ru", "sr", "sv", "sw", "th", "tr",
+    "uk", "vi", "zh", "root",
 ]
 
 LINE_WIDTH = 100

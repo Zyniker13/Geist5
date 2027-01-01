@@ -212,8 +212,9 @@ struct PatternFormatter {
       let frac = String(fields.nanosecond).padding(toLength: 9, withPad: "0", startingAt: 0)
       return String(frac.prefix(max(width, 1)))
     case .dayPeriod, .dayPeriodStandAlone:
-      // a / b: am/pm.
-      return fields.dayPeriod == 0 ? "AM" : "PM"
+      // a / b: am/pm. Width 1–4: the wide/abbreviated form ("AM"/"PM"); 5:
+      // the narrow form ("a"/"p"). The locale's day-period names.
+      return formatDayPeriod(fields.dayPeriod, width: width)
     case .flexibleDayPeriod:
       // B: flexible day period (midnight, noon, …). M1: numeric-ish fallback.
       return ""
@@ -343,6 +344,22 @@ struct PatternFormatter {
     }
   }
 
+  /// Format a day period (am/pm) with its width. Width 1–3: the abbreviated
+  /// form; 4: the wide form; 5: the narrow form. The locale's day-period
+  /// names.
+  private func formatDayPeriod(_ dayPeriod: Int, width: Int) -> String {
+    let isAM = dayPeriod == 0
+    let names = isAM ? localeData.dayPeriodNames.am : localeData.dayPeriodNames.pm
+    switch width {
+    case 5:
+      return names.narrow
+    case 4:
+      return names.wide
+    default:
+      return names.abbreviated
+    }
+  }
+
   /// Format a quarter with its width. Width 1–2: the number (padded); 3: the
   /// abbreviated name; 4: the wide name; 5: the narrow name. The stand-alone
   /// flag selects the stand-alone names.
@@ -430,6 +447,8 @@ struct LocaleDateData {
   /// The stand-alone quarter names (the `QQQQQ` field), which differ from the
   /// format quarter names (the `QQQQ` field) in some locales.
   let standAloneQuarterNames: [PatternFormatter.Name]
+  /// The day-period names (am/pm), wide and narrow.
+  let dayPeriodNames: (am: PatternFormatter.Name, pm: PatternFormatter.Name)
   /// The date style patterns (full, long, medium, short), keyed by style.
   let dateFormats: [String: String]
   /// The time style patterns (full, long, medium, short), keyed by style.
@@ -499,6 +518,10 @@ struct LocaleDateData {
       .init(wide: "3rd quarter", abbreviated: "Q3", narrow: "3"),
       .init(wide: "4th quarter", abbreviated: "Q4", narrow: "4"),
     ],
+    dayPeriodNames: (
+      am: .init(wide: "AM", abbreviated: "AM", narrow: "a"),
+      pm: .init(wide: "PM", abbreviated: "PM", narrow: "p")
+    ),
     dateFormats: [
       "full": "EEEE, MMMM d, y",
       "long": "MMMM d, y",
@@ -578,6 +601,10 @@ struct LocaleDateData {
       .init(wide: "Q3", abbreviated: "Q3", narrow: "3"),
       .init(wide: "Q4", abbreviated: "Q4", narrow: "4"),
     ],
+    dayPeriodNames: (
+      am: .init(wide: "AM", abbreviated: "AM", narrow: "AM"),
+      pm: .init(wide: "PM", abbreviated: "PM", narrow: "PM")
+    ),
     dateFormats: [
       "full": "EEEE, MMMM d, y",
       "long": "MMMM d, y",

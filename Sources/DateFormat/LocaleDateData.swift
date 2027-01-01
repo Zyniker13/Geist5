@@ -133,6 +133,7 @@ enum LocaleDateResolver {
       GeneratedDateData03.locales000018,
       GeneratedDateData04.locales000024,
       GeneratedDateData05.locales000030,
+      GeneratedDateData06.locales000036,
     ]
   }
 
@@ -149,6 +150,9 @@ enum LocaleDateResolver {
     let quarters = gregorian["quarters"] as? [String: Any]
     let formatQuarterNames = quarterNames(from: quarters, standAlone: false)
     let standAloneQuarterNames = quarterNames(from: quarters, standAlone: true)
+    // M2: the day-period names (am/pm), wide and narrow.
+    let dayPeriods = gregorian["dayPeriods"] as? [String: Any]
+    let dayPeriodNames = dayPeriodNames(from: dayPeriods)
     // M2: the date/time style patterns, skeletons, and the atTime combining
     // patterns.
     let dateFormats = gregorian["dateFormats"] as? [String: String] ?? [:]
@@ -162,6 +166,7 @@ enum LocaleDateResolver {
       standAloneDayNames: standAloneDayNames,
       quarterNames: formatQuarterNames,
       standAloneQuarterNames: standAloneQuarterNames,
+      dayPeriodNames: dayPeriodNames,
       dateFormats: dateFormats,
       timeFormats: timeFormats,
       dateTimeFormats: dateTimeFormats,
@@ -195,6 +200,30 @@ enum LocaleDateResolver {
       ))
     }
     return names
+  }
+
+  /// The day-period names (am/pm) from a locale's dayPeriods data. The wide,
+  /// abbreviated, and narrow forms of "am" and "pm".
+  private static func dayPeriodNames(from dayPeriods: [String: Any]?) -> (am: PatternFormatter.Name, pm: PatternFormatter.Name) {
+    guard let dayPeriods = dayPeriods,
+      let format = dayPeriods["format"] as? [String: Any],
+      let wide = format["wide"] as? [String: String],
+      let abbreviated = format["abbreviated"] as? [String: String],
+      let narrow = format["narrow"] as? [String: String]
+    else {
+      return LocaleDateData.english.dayPeriodNames
+    }
+    let am = PatternFormatter.Name(
+      wide: wide["am"] ?? "AM",
+      abbreviated: abbreviated["am"] ?? "AM",
+      narrow: narrow["am"] ?? "a"
+    )
+    let pm = PatternFormatter.Name(
+      wide: wide["pm"] ?? "PM",
+      abbreviated: abbreviated["pm"] ?? "PM",
+      narrow: narrow["pm"] ?? "p"
+    )
+    return (am: am, pm: pm)
   }
 
   /// The month names (wide, abbreviated, narrow) from a locale's months data.
