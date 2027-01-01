@@ -34,15 +34,20 @@ struct PatternFormatter {
   /// Format `fields` with a date style and a time style (M2).
   ///
   /// The date and time patterns come from the locale's dateFormats and
-  /// timeFormats; they are combined with the locale's date-time format
-  /// (`{1}, {0}` for most locales) or the atTime format.
+  /// timeFormats; they are combined with the locale's atTime format (which
+  /// uses "{1} 'at' {0}" for the full and long date styles and "{1}, {0}" for
+  /// the medium and short) or the date-time format.
   func formatStyle(_ fields: CalendarFields, dateStyle: String, timeStyle: String) -> String {
     let datePattern = localeData.dateFormats[dateStyle] ?? localeData.dateFormats["medium"] ?? "MMM d, y"
     let timePattern = localeData.timeFormats[timeStyle] ?? localeData.timeFormats["medium"] ?? "h:mm:ss a"
     let datePart = formatPattern(datePattern, fields: fields)
     let timePart = formatPattern(timePattern, fields: fields)
-    // The combining pattern: "{1}, {0}" means time, separator, date.
-    let combined = localeData.dateTimeFormats?["\(dateStyle == "full" || dateStyle == "long" || dateStyle == "medium" || dateStyle == "short" ? dateStyle : "medium")"] as? String
+    // The combining pattern: the locale's atTime format for the date style
+    // ("{1} 'at' {0}" for full/long, "{1}, {0}" for medium/short), falling
+    // back to the date-time format, then "{1}, {0}".
+    let atTimeStandard = (localeData.atTime?["standard"] as? [String: String])
+    let combined = atTimeStandard?[dateStyle]
+      ?? localeData.dateTimeFormats?[dateStyle] as? String
       ?? localeData.dateTimeFormats?["medium"] as? String
       ?? "{1}, {0}"
     return applyCombining(combined, date: datePart, time: timePart)
@@ -133,22 +138,50 @@ struct PatternFormatter {
   }
 
   /// Apply a combining pattern like "{1}, {0}" (time, separator, date) to the
-  /// date and time parts. {0} is the date, {1} is the time.
+  /// date and time parts. {0} is the date, {1} is the time. Quoted literals
+  /// ('…', with '' for an apostrophe) are unquoted; other text passes through.
   private func applyCombining(_ combined: String, date: String, time: String) -> String {
     var out = ""
     var i = combined.startIndex
     while i < combined.endIndex {
       let c = combined[i]
-      if c == "{", let close = combined[combined.index(after: i)...].firstIndex(of: "}") {
-        let inner = String(combined[combined.index(after: i)..<close])
-        if inner == "0" {
-          out += date
-        } else if inner == "1" {
-          out += time
+      if c == "{" {
+        if let close = combined[combined.index(after: i)...].firstIndex(of: "}") {
+          let inner = String(combined[combined.index(after: i)..<close])
+          if inner == "0" {
+            out += date
+          } else if inner == "1" {
+            out += time
+          } else {
+            out += inner
+          }
+          i = combined.index(after: close)
         } else {
-          out += inner
+          out.append(c)
+          i = combined.index(after: i)
         }
-        i = combined.index(after: close)
+      } else if c == "'" {
+        // A quoted literal: consume until the closing quote, collapsing '' to
+        // a single apostrophe.
+        var j = combined.index(after: i)
+        var literal = ""
+        while j < combined.endIndex {
+          if combined[j] == "'" {
+            let next = combined.index(after: j)
+            if next < combined.endIndex && combined[next] == "'" {
+              literal += "'"
+              j = combined.index(after: next)
+            } else {
+              j = next
+              break
+            }
+          } else {
+            literal.append(combined[j])
+            j = combined.index(after: j)
+          }
+        }
+        out += literal
+        i = j
       } else {
         out.append(c)
         i = combined.index(after: i)
