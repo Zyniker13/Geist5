@@ -257,22 +257,22 @@ struct PatternFormatter {
     let hasMinute = fieldClasses["m"] != nil
     let hasSecond = fieldClasses["s"] != nil
 
-    // yQGy: year + era + quarter, all date fields. The en pattern is
-    // "y G (quarter: Q)" → "1970 AD (quarter: 1)".
+    // yQGy: year + era + quarter, all date fields. ICU's getBestPattern builds
+    // it as the locale's "Gy" availableFormat pattern plus " ('<quarter>': Q)":
+    // the en "Gy" is "y G" so yQGy is "y G ('quarter': Q)" → "1970 AD
+    // (quarter: 1)"; the th "Gy" is "G y" so yQGy is "G y ('ไตรมาส': Q)"; the
+    // ru "Gy" is "y 'г'. G" so yQGy is "y 'г'. G ('квартал': Q)". The literal
+    // text is the locale's quarter display name, quoted so the parser treats it
+    // as a literal (the word may contain a field letter); the quarter field Q
+    // itself stays unquoted so it is formatted.
     if hasYear && hasEra && hasQuarter && !hasHour && !hasMinute && !hasSecond {
-      let yearWidth = fieldClasses["y"] ?? 1
-      let eraWidth = fieldClasses["G"] ?? 1
       let quarterWidth = fieldClasses["Q"] ?? 1
-      let yearStr = String(repeating: "y", count: yearWidth)
-      let eraStr = String(repeating: "G", count: eraWidth)
       let quarterStr = String(repeating: "Q", count: quarterWidth)
-      // The literal text is the locale's quarter display name ("quarter",
-      // "Quartal", "trimestre", …), quoted so the parser treats it as a literal
-      // (the word contains 'a', a field letter); the quarter field Q itself stays
-      // unquoted so it is formatted.
       let quarterWord = localeData.dateFields?["fields"] as? [String: Any]
       let quarterName = (quarterWord?["quarter"] as? [String: Any])?["displayName"] as? String ?? "quarter"
-      let built = "\(yearStr) \(eraStr) " + "'(\(quarterName): '" + quarterStr + "')'"
+      // The locale's "Gy" availableFormat pattern, or the en default "y G".
+      let gyPattern = availableFormats["Gy"] ?? "y G"
+      let built = gyPattern + " '(" + quarterName + "': " + quarterStr + ")'"
       return formatPattern(built, fields: fields)
     }
 
