@@ -858,8 +858,8 @@ struct LocaleDateData {
       pm: .init(wide: "PM", abbreviated: "PM", narrow: "PM")
     ),
     eraNames: (
-      ad: .init(wide: "Anno Domini", abbreviated: "AD", narrow: "A"),
-      bc: .init(wide: "Before Christ", abbreviated: "BC", narrow: "B")
+      ad: .init(wide: "CE", abbreviated: "CE", narrow: "CE"),
+      bc: .init(wide: "BCE", abbreviated: "BCE", narrow: "BCE")
     ),
     timeZoneNames: nil,
     numberingSystem: "latn",

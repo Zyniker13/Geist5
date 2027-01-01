@@ -238,15 +238,17 @@ enum LocaleDateResolver {
 
   /// The era names (AD/BC) from a locale's eras data. The wide (eraNames),
   /// abbreviated (eraAbbr), and narrow (eraNarrow) forms of era 0 (BC) and
-  /// era 1 (AD).
+  /// era 1 (AD). The root locale aliases eraNames and eraNarrow to eraAbbr, so
+  /// when eraNames/eraNarrow are absent the abbreviated form stands in for all
+  /// three widths.
   private static func eraNames(from eras: [String: Any]?) -> (ad: PatternFormatter.Name, bc: PatternFormatter.Name) {
     guard let eras = eras,
-      let eraNames = eras["eraNames"] as? [String: String],
-      let eraAbbr = eras["eraAbbr"] as? [String: String],
-      let eraNarrow = eras["eraNarrow"] as? [String: String]
+      let eraAbbr = eras["eraAbbr"] as? [String: String]
     else {
       return LocaleDateData.english.eraNames
     }
+    let eraNames = eras["eraNames"] as? [String: String] ?? eraAbbr
+    let eraNarrow = eras["eraNarrow"] as? [String: String] ?? eraAbbr
     let ad = PatternFormatter.Name(
       wide: eraNames["1"] ?? "Anno Domini",
       abbreviated: eraAbbr["1"] ?? "AD",

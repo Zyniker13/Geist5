@@ -1,7 +1,7 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 3: skeleton matching widened. The `j` hour field maps to the hour12 class, and the availableFormats width adjustment is now class-aware: NAME classes (dayOfWeek, month, era, day period) take the skeleton's width outright, while NUMERIC classes and the quarter Q take `max(skeleton, pattern)`. Weekday name runs wider than 5 (Norwegian "cccccc") cap at narrow. Conformance: 385110/533988 cases pass (up from 380810), expected-failures.txt 148878, zero regressions vs the prior state. check.sh green.
+- **Last done:** M3 step 4: the root locale's date data. Vendored the root's `ca-gregorian.json` (extracted from CLDR `root.xml`: placeholder month names M01–M12, weekday names, BCE/CE eras, date/time formats, 55 availableFormats) and the root fallback now uses CE/BCE eras. `eraNames(from:)` falls back to `eraAbbr` when `eraNames`/`eraNarrow` are absent (the root aliases them). Conformance: 385530/533988 cases pass (up from 385110), expected-failures.txt 148458. check.sh green.
 - **Next step:** M3 — the full time zone fallback chain: the exemplar city/country with the region format for `v` (Europe/Berlin → "Germany Time"), the metazone by date with historical bounds, and the remaining `O`/`Z`/`V`/ISO 8601 forms. Done when every time zone fixture passes.
 - **Blocked on:** nothing.
 
