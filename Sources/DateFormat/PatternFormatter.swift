@@ -325,6 +325,29 @@ struct PatternFormatter {
     var i = pattern.startIndex
     while i < pattern.endIndex {
       let c = pattern[i]
+      // Quoted literals ('…', with '' for an apostrophe) pass through verbatim:
+      // the letters inside them are literal text, not fields. Without this the
+      // pt "d 'de' MMM" pattern's 'de' literal has its d and e reinterpreted as
+      // the day and standalone-weekday fields and the literal doubles to "dde".
+      if c == "'" {
+        out.append(c)
+        i = pattern.index(after: i)
+        while i < pattern.endIndex {
+          let q = pattern[i]
+          out.append(q)
+          i = pattern.index(after: i)
+          if q == "'" {
+            // '' is an escaped apostrophe: keep scanning inside the literal.
+            if i < pattern.endIndex && pattern[i] == "'" {
+              out.append("'")
+              i = pattern.index(after: i)
+              continue
+            }
+            break
+          }
+        }
+        continue
+      }
       // A field letter is an uppercase or lowercase letter that is a known date
       // field. Quoted literals and other characters pass through.
       if c.isLetter, let field = DateField(rawValue: String(c)) {
