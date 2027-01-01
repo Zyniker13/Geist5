@@ -1,9 +1,9 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 28: the root locale's date-time combining patterns. The vendored root `ca-gregorian.json` was missing the `dateTimeFormats` style patterns (CLDR aliases them to the generic calendar's "{1} {0}" space); added them, so the root `full`/`long`/`medium`/`short` date-time styles now join the date and time with a space ("1970 M01 1 00:00:00") instead of falling back to the comma. Conformance: 504685/533988 cases pass (up from 503341), expected-failures.txt 29303. check.sh green.
-- **Attempted and reverted:** the Um/Us/QH/QHm synthesized skeletons via the locale's `dateTimeFormats` join. It fixes ja/zh/ko/fr but regresses sw/pt/id/da (their fixtures use a comma while their vendored `dateTimeFormats` is `{1} {0}` — an ICU-vs-vendored-data divergence) and the fa Persian-calendar quarter cases. Reverted; recorded in `docs/decisions/0003-um-us-qh-qhm-synthesized-skeletons.md`. The skeletons stay expected failures until the `dateTimeFormats` source is reconciled with ICU's build.
-- **Next step:** M3 — the residual failures: the fa/th Persian/Buddhist calendars (14537 cases), the Um/Us/QH/QHm skeletons (blocked on the `dateTimeFormats` divergence above), and the remaining scattered cases. Done when every fixture passes.
+- **Last done:** M3 step 29: the `v` field's generic-name resolution confirmed. ICU's `v` field is the generic non-location format (the en `America_Eastern` metazone gives "ET", its generic short, not "EST" its standard); the `formatSpecificZone` keeps the generic-name logic. An attempt to resolve the metazone standard/daylight name by DST type (for the hi `India` metazone's "IST") regressed the en/ar `v` cases and was reverted. Conformance: 504697/533988 cases pass (up from 504685, +12 el Etc/UTC Hmv), expected-failures.txt 29291. check.sh green.
+- **Attempted and reverted:** the Um/Us/QH/QHm synthesized skeletons via the locale's `dateTimeFormats` join (regresses sw/pt/id/da, `docs/decisions/0003`); the `v` field's metazone standard/daylight resolution (regresses en/ar `v`, the `v` field is the generic name).
+- **Next step:** M3 — the residual failures: the fa/th Persian/Buddhist calendars (14537 cases), the Um/Us/QH/QHm skeletons (blocked on the `dateTimeFormats` divergence), the `Hmz`/`jmz` 24-hour zone skeletons (hour width 2), and the remaining scattered cases. Done when every fixture passes.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer

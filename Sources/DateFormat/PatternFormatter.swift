@@ -593,7 +593,9 @@ struct PatternFormatter {
   /// The specific/exemplar time zone name (`v`): the metazone generic short
   /// name, the zone's long generic name, the exemplar city with the region
   /// format, or the localized GMT. Width 1 is the generic short non-location
-  /// format; width 4 is the generic long.
+  /// format; width 4 is the generic long. ICU's `v` field is the generic
+  /// non-location format (the en `America_Eastern` metazone gives "ET", its
+  /// generic short, not "EST" its standard).
   private func formatSpecificZone(width: Int) -> String {
     let tzNames = localeData.timeZoneNames
     let metazoneTable = tzNames?["metazone"] as? [String: Any]
@@ -616,7 +618,7 @@ struct PatternFormatter {
       return name
     }
     // Fall back to the localized GMT.
-    return localizedGMT()
+    return localizedGMT(long: useLong)
   }
 
   /// The generic location name for the `v` field when the metazone has no short
