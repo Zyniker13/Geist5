@@ -18,7 +18,7 @@ final class ConformanceSuiteTests: XCTestCase {
     // a listed case that passes. At M0 every case is a listed expected
     // failure, so there are no harness errors.
     if !result.errors.isEmpty {
-      for e in result.errors.prefix(20) { print("HARNESS-ERROR: \(e)") }
+      for e in result.errors { print("HARNESS-ERROR: \(e)") }
     }
     XCTAssertEqual(result.errors.count, 0, "conformance harness errors (\(result.errors.count) total)")
   }

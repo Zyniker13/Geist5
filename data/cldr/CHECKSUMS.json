@@ -1,4 +1,5 @@
 {
+ "data/cldr/CHECKSUMS.json": "dc983d38e76b4ac0",
  "data/cldr/likelySubtags.json": "95447c75a7e54f7f",
  "data/cldr/main/ar/ca-generic.json": "1ba2c689c0ae9b0a",
  "data/cldr/main/ar/ca-gregorian.json": "492faaefbf7aab80",
@@ -154,5 +155,6 @@
  "data/cldr/main/zh/timeZoneNames.json": "188d1a1070c6b96b",
  "data/cldr/metaZones.json": "636f6a10e446af67",
  "data/cldr/numberingSystems.json": "4ad27e2439638ffb",
- "data/cldr/parentLocales.json": "e6d0da73b9e49dec"
+ "data/cldr/parentLocales.json": "e6d0da73b9e49dec",
+ "data/cldr/weekData.json": "41f6cf7ae9b11233"
 }

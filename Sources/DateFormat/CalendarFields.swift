@@ -145,9 +145,8 @@ enum CalendarMath {
     // Day of year.
     f.dayOfYear = dayOfYear(year: year, month: month, day: day)
 
-    // Day of week: 1970-01-01 was a Thursday. With firstDayOfWeek as the
-    // locale's first day, the day-of-week index is (daysSinceEpoch + 4 -
-    // firstDayOfWeek) mod 7 (Thursday is 4 with Sunday=0).
+    // Day of week: 1970-01-01 was a Thursday. With Sunday=0, Thursday is 4,
+    // so the absolute weekday is (daysSinceEpoch + 4) mod 7.
     let weekdayAbsolute = ((days + 4) % 7 + 7) % 7 // 0 = Sunday
     f.dayOfWeek = (weekdayAbsolute - firstDayOfWeek + 7) % 7
     f.dayOfWeekAbsolute = weekdayAbsolute
@@ -187,30 +186,79 @@ enum CalendarMath {
   }
 
   /// The week of the year (1-based), using the locale's first day of the week
-  /// and the minimal days in the first week. This is the ISO-like algorithm
-  /// parameterised by the locale: a week belongs to the year that contains its
-  /// fourth day, and the first week has at least `minimalDays` days.
+  /// and the minimal days in the first week.
+  ///
+  /// The week belongs to the LATEST year that contains at least `minimalDays`
+  /// of the week's days (ICU's rule, reverse-engineered from the fixtures). The
+  /// week number is the week's position within that year, where the first week
+  /// of a year is the week containing January 1 if it has at least
+  /// `minimalDays` days in the year, else the first week starts a week later.
   static func weekOfYear(year: Int, month: Int, day: Int, days: Int, firstDayOfWeek: Int, minimalDays: Int) -> Int {
-    // The day of the week of the first day of the year (0 = Sunday … 6).
-    let jan1Days = daysFromCivil(year: year, month: 1, day: 1)
-    let jan1Weekday = ((jan1Days + 4) % 7 + 7) % 7 // 0 = Sunday
-    // The offset of the first day of the week from Sunday.
+    // The week containing the date: its start is `days` minus the offset of the
+    // date's weekday from the locale's first day.
+    let dateWeekday = ((days + 4) % 7 + 7) % 7 // 0 = Sunday
+    let weekStart = days - ((dateWeekday - firstDayOfWeek + 7) % 7)
+    // The week's last day.
+    let weekEnd = weekStart + 6
+
+    // The number of the week's days that fall in a given year.
+    func daysInYear(_ y: Int) -> Int {
+      let yearStart = daysFromCivil(year: y, month: 1, day: 1)
+      let yearEnd = daysFromCivil(year: y, month: 12, day: 31)
+      let lo = max(weekStart, yearStart)
+      let hi = min(weekEnd, yearEnd)
+      return hi >= lo ? hi - lo + 1 : 0
+    }
+
+    // Ownership: the LATEST year with at least `minimalDays` days in the week.
+    var owner: Int?
+    if daysInYear(year + 1) >= minimalDays {
+      owner = year + 1
+    } else if daysInYear(year) >= minimalDays {
+      owner = year
+    } else if daysInYear(year - 1) >= minimalDays {
+      owner = year - 1
+    }
+    if owner == nil {
+      // Fallback: the year of the date itself.
+      owner = year
+    }
+    let ownerYear = owner!
+
+    // The first week of the owner year.
+    let jan1Days = daysFromCivil(year: ownerYear, month: 1, day: 1)
+    let jan1Weekday = ((jan1Days + 4) % 7 + 7) % 7
     let firstWeekday = (jan1Weekday - firstDayOfWeek + 7) % 7
-    // The week containing January 1: if January 1 is within the first `minimalDays`
-    // days of its week, that week is week 1 of this year; otherwise it is the
-    // last week of the previous year.
-    // A simpler equivalent: the week number is (days - (jan1Days - firstWeekday)) / 7 + 1,
-    // adjusted for the minimal-days rule.
-    let weekStartOfJan1 = jan1Days - firstWeekday
-    var week = (days - weekStartOfJan1) / 7 + 1
+    var firstWeekStart = jan1Days - firstWeekday
+    // If the week containing January 1 has fewer than `minimalDays` days in the
+    // owner year, the first week starts a week later.
+    let jan1WeekEnd = firstWeekStart + 6
+    let ownerYearEnd = daysFromCivil(year: ownerYear, month: 12, day: 31)
+    let lo = max(firstWeekStart, jan1Days)
+    let hi = min(jan1WeekEnd, ownerYearEnd)
+    let daysInFirstWeek = hi >= lo ? hi - lo + 1 : 0
+    if daysInFirstWeek < minimalDays {
+      firstWeekStart += 7
+    }
+
+    var week = (weekStart - firstWeekStart) / 7 + 1
     if week < 1 {
-      // The date is in the last week of the previous year.
-      let prevYear = year - 1
+      // The week is before the owner year's first week, so it belongs to the
+      // previous year's last week.
+      let prevYear = ownerYear - 1
       let prevJan1Days = daysFromCivil(year: prevYear, month: 1, day: 1)
       let prevJan1Weekday = ((prevJan1Days + 4) % 7 + 7) % 7
       let prevFirstWeekday = (prevJan1Weekday - firstDayOfWeek + 7) % 7
-      let prevWeekStart = prevJan1Days - prevFirstWeekday
-      week = (days - prevWeekStart) / 7 + 1
+      var prevFirstWeekStart = prevJan1Days - prevFirstWeekday
+      let prevJan1WeekEnd = prevFirstWeekStart + 6
+      let prevYearEnd = daysFromCivil(year: prevYear, month: 12, day: 31)
+      let plo = max(prevFirstWeekStart, prevJan1Days)
+      let phi = min(prevJan1WeekEnd, prevYearEnd)
+      let prevDaysInFirstWeek = phi >= plo ? phi - plo + 1 : 0
+      if prevDaysInFirstWeek < minimalDays {
+        prevFirstWeekStart += 7
+      }
+      week = (weekStart - prevFirstWeekStart) / 7 + 1
     }
     return week
   }

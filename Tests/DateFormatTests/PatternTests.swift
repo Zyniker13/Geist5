@@ -82,10 +82,9 @@ final class PatternTests: XCTestCase {
 
   func testDayOfWeekLetter() {
     // E: the day of the week. 2024-01-01 was a Monday.
-    // With the default firstDayOfWeek=1 (Monday), Monday is index 0.
-    // Width 1–2 is the number; width 3–5 is the name (M1 uses the English
-    // names; the weekday index is 0-based from the locale's first day).
-    XCTAssertEqual(format("E", year: 2024, month: 1, day: 1), "0")
+    // E gives names at every width: abbreviated at 1–3, wide at 4, narrow at 5.
+    // The default firstDayOfWeek=1 (Monday), so Monday is index 0 (absolute).
+    XCTAssertEqual(format("E", year: 2024, month: 1, day: 1), "Mon")
     // Width 5 is the narrow name; Monday's narrow name is "M".
     XCTAssertEqual(format("EEEEE", year: 2024, month: 1, day: 1), "M")
   }

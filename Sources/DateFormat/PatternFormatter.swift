@@ -13,6 +13,9 @@ struct PatternFormatter {
   /// the generated tables. M1 uses the numeric fields and the English names
   /// as a fallback until the locale tables are wired (M2).
   let localeData: LocaleDateData
+  /// The locale's first day of the week (0 = Sunday … 6 = Saturday), used by
+  /// the standalone day-of-week number forms (`c`, `cc`).
+  let firstDayOfWeek: Int
 
   /// Format `fields` with the parsed `items`, returning the formatted string.
   func format(_ fields: CalendarFields, items: [PatternItem]) -> String {
@@ -46,8 +49,10 @@ struct PatternFormatter {
       // Q: the quarter. Width 1–3: "Qn" or "Quarter n"; 4: the quarter name;
       // 5: the narrow quarter name. M1: numeric.
       return "Q\(fields.quarter)"
-    case .month, .standAloneMonth:
-      return formatMonth(fields.month, width: width)
+    case .month:
+      return formatMonth(fields.month, width: width, standAlone: false)
+    case .standAloneMonth:
+      return formatMonth(fields.month, width: width, standAlone: true)
     case .weekOfYear:
       return pad(fields.weekOfYear, width: max(width, 1), min: 1)
     case .weekOfMonth:
@@ -57,7 +62,7 @@ struct PatternFormatter {
     case .dayOfMonth:
       return pad(fields.day, width: max(width, 1), min: 1)
     case .dayOfWeek, .dayOfWeekStandalone:
-      return formatWeekday(fields.dayOfWeek, width: width, absolute: fields.dayOfWeekAbsolute)
+      return formatWeekday(fields, width: width, absolute: fields.dayOfWeekAbsolute, firstDayOfWeek: firstDayOfWeek, standalone: field == .dayOfWeekStandalone)
     case .hour12:
       // h: 1–12.
       let h = fields.hour % 12 == 0 ? 12 : fields.hour % 12
@@ -109,9 +114,11 @@ struct PatternFormatter {
     }
   }
 
-  /// Format a month with its width.
-  private func formatMonth(_ month: Int, width: Int) -> String {
-    let names = localeData.monthNames
+  /// Format a month with its width. The stand-alone flag selects the
+  /// stand-alone names (the `L` field), which differ from the format names
+  /// (the `M` field) in some locales.
+  private func formatMonth(_ month: Int, width: Int, standAlone: Bool) -> String {
+    let names = standAlone ? localeData.standAloneMonthNames : localeData.monthNames
     switch width {
     case 1:
       return String(month)
@@ -128,22 +135,29 @@ struct PatternFormatter {
     }
   }
 
-  /// Format a weekday with its width. The name lookup uses the absolute
-  /// weekday (Sunday=0); the number forms use the index from the locale's
-  /// first day.
-  private func formatWeekday(_ dayOfWeekFromFirst: Int, width: Int, absolute: Int) -> String {
-    let names = localeData.dayNames
+  /// Format a weekday with its width. The `E` field gives names at every
+  /// width (abbreviated at 1–3, wide at 4, narrow at 5); the `c` field gives
+  /// a 1-based day-of-week number at widths 1–2 and names at 3–5. The number
+  /// counts from the locale's first day (the first day is 1).
+  private func formatWeekday(_ fields: CalendarFields, width: Int, absolute: Int, firstDayOfWeek: Int, standalone: Bool) -> String {
+    let names = standalone ? localeData.standAloneDayNames : localeData.dayNames
+    // The 1-based day-of-week number from the locale's first day: the first
+    // day of the week is 1, so Thursday in a Sunday-first locale is 5.
+    let dowFromFirst = ((absolute - firstDayOfWeek + 7) % 7) + 1
+    // The `c` field's widths 1–2 are the numeric form; `E`'s widths 1–3 are
+    // the abbreviated name.
+    if standalone && width <= 2 {
+      return String(dowFromFirst)
+    }
     switch width {
-    case 1, 2:
-      return String(dayOfWeekFromFirst)
-    case 3:
-      return names.count >= absolute + 1 ? names[absolute].abbreviated : String(dayOfWeekFromFirst)
+    case 1, 2, 3:
+      return names.count >= absolute + 1 ? names[absolute].abbreviated : String(dowFromFirst)
     case 4:
-      return names.count >= absolute + 1 ? names[absolute].wide : String(dayOfWeekFromFirst)
+      return names.count >= absolute + 1 ? names[absolute].wide : String(dowFromFirst)
     case 5:
-      return names.count >= absolute + 1 ? names[absolute].narrow : String(dayOfWeekFromFirst)
+      return names.count >= absolute + 1 ? names[absolute].narrow : String(dowFromFirst)
     default:
-      return String(dayOfWeekFromFirst)
+      return String(dowFromFirst)
     }
   }
 
@@ -176,6 +190,12 @@ struct PatternFormatter {
 struct LocaleDateData {
   let monthNames: [PatternFormatter.Name]
   let dayNames: [PatternFormatter.Name]
+  /// The stand-alone month names (the `L` field), which differ from the
+  /// format month names (the `M` field) in some locales.
+  let standAloneMonthNames: [PatternFormatter.Name]
+  /// The stand-alone day names (the `c` field), which differ from the format
+  /// day names (the `E` field) in some locales (e.g. Polish: "w"/"W").
+  let standAloneDayNames: [PatternFormatter.Name]
 
   /// The English date data (the fallback until the locale tables are wired).
   static let english = LocaleDateData(
@@ -194,6 +214,29 @@ struct LocaleDateData {
       .init(wide: "December", abbreviated: "Dec", narrow: "D"),
     ],
     dayNames: [
+      .init(wide: "Sunday", abbreviated: "Sun", narrow: "S"),
+      .init(wide: "Monday", abbreviated: "Mon", narrow: "M"),
+      .init(wide: "Tuesday", abbreviated: "Tue", narrow: "T"),
+      .init(wide: "Wednesday", abbreviated: "Wed", narrow: "W"),
+      .init(wide: "Thursday", abbreviated: "Thu", narrow: "T"),
+      .init(wide: "Friday", abbreviated: "Fri", narrow: "F"),
+      .init(wide: "Saturday", abbreviated: "Sat", narrow: "S"),
+    ],
+    standAloneMonthNames: [
+      .init(wide: "January", abbreviated: "Jan", narrow: "J"),
+      .init(wide: "February", abbreviated: "Feb", narrow: "F"),
+      .init(wide: "March", abbreviated: "Mar", narrow: "M"),
+      .init(wide: "April", abbreviated: "Apr", narrow: "A"),
+      .init(wide: "May", abbreviated: "May", narrow: "M"),
+      .init(wide: "June", abbreviated: "Jun", narrow: "J"),
+      .init(wide: "July", abbreviated: "Jul", narrow: "J"),
+      .init(wide: "August", abbreviated: "Aug", narrow: "A"),
+      .init(wide: "September", abbreviated: "Sep", narrow: "S"),
+      .init(wide: "October", abbreviated: "Oct", narrow: "O"),
+      .init(wide: "November", abbreviated: "Nov", narrow: "N"),
+      .init(wide: "December", abbreviated: "Dec", narrow: "D"),
+    ],
+    standAloneDayNames: [
       .init(wide: "Sunday", abbreviated: "Sun", narrow: "S"),
       .init(wide: "Monday", abbreviated: "Mon", narrow: "M"),
       .init(wide: "Tuesday", abbreviated: "Tue", narrow: "T"),

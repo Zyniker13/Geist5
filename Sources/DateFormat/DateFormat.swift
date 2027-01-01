@@ -5,6 +5,8 @@
 // for a locale, from the CLDR data. No Foundation DateFormatter, Calendar,
 // TimeZone, or Locale in the library.
 
+import TZ
+
 /// The library's version.
 public enum DateFormatVersion {
   public static let version = "0.1.0"
@@ -24,23 +26,36 @@ public struct DateFormat {
   public init(locale: String, timeZone: String) {
     self.locale = locale
     self.timeZone = timeZone
-    // M1: the English date data until the locale tables are wired (M2).
-    self.dateData = .english
+    // M2: read the locale's date data and week data from the generated tables.
+    self.dateData = LocaleDateResolver.dateData(for: locale)
+    self.firstDayOfWeek = LocaleDateResolver.weekData(for: locale).firstDay
+    self.minimalDays = LocaleDateResolver.weekData(for: locale).minimalDays
   }
+
+  /// The locale's first day of the week (0 = Sunday … 6 = Saturday), from the
+  /// territory's CLDR week data.
+  let firstDayOfWeek: Int
+  /// The minimal days in the first week of the year, from the territory's CLDR
+  /// week data.
+  let minimalDays: Int
 
   /// Format an instant (seconds since 1970 UTC) with a pattern.
   ///
   /// - Parameters:
   ///   - instant: the seconds since 1970 UTC.
   ///   - pattern: an LDML pattern (e.g. "yyyy-MM-dd", "EEEE, MMMM d, y").
-  ///   - offsetSeconds: the time zone's offset east of UTC. M1 takes the
-  ///     offset as a parameter (swift-tz wires the real lookup in M3); the
-  ///     default is UTC.
+  ///   - offsetSeconds: the time zone's offset east of UTC. When nil, the
+  ///     offset comes from the swift-tz database for the formatter's time
+  ///     zone; when set, it overrides the lookup.
   /// - Returns: the formatted string, or nil if the pattern is invalid.
-  public func format(instant: Int, pattern: String, offsetSeconds: Int = 0) -> String? {
+  public func format(instant: Int, pattern: String, offsetSeconds: Int? = nil) -> String? {
     guard let items = try? PatternParser.parse(pattern) else { return nil }
-    let fields = CalendarMath.fields(utcSeconds: instant, offsetSeconds: offsetSeconds)
-    let formatter = PatternFormatter(localeData: dateData)
+    let offset = offsetSeconds ?? self.offsetSeconds(at: instant)
+    let fields = CalendarMath.fields(
+      utcSeconds: instant, offsetSeconds: offset,
+      firstDayOfWeek: firstDayOfWeek, minimalDays: minimalDays
+    )
+    let formatter = PatternFormatter(localeData: dateData, firstDayOfWeek: firstDayOfWeek)
     return formatter.format(fields, items: items)
   }
 
@@ -49,5 +64,13 @@ public struct DateFormat {
     let days = CalendarMath.daysFromCivil(year: year, month: month, day: day)
     let instant = days * 86400 + hour * 3600 + minute * 60 + second
     return format(instant: instant, pattern: pattern)
+  }
+
+  /// The time zone's offset east of UTC at an instant, from the swift-tz
+  /// database. Falls back to 0 (UTC) when the zone is unknown or the database
+  /// cannot be loaded.
+  public func offsetSeconds(at instant: Int) -> Int {
+    guard let zone = TimeZones.database?.zone(named: timeZone) else { return 0 }
+    return zone.localTime(at: Int64(instant)).offset
   }
 }

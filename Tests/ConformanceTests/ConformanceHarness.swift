@@ -109,20 +109,14 @@ enum ConformanceHarness {
   /// Format a case through the library. At M1 the library formats explicit
   /// patterns (the `pattern` kind); every other kind is still an expected
   /// failure (the library has no style/skeleton/interval/relative formatter
-  /// yet). The offset is UTC for the fixture instants (the fixtures use
-  /// Etc/UTC and the listed zones; M1 formats with offset 0, so only the
-  /// Etc/UTC cases can pass — the rest stay expected failures until M3 wires
-  /// the real zone offsets).
+  /// yet). The offset comes from the swift-tz database for the case's zone.
   private static func formatWithLibrary(_ c: FixtureCase) -> String {
     guard c.kind == "pattern", let pattern = c.detail["pattern"] else {
       // M0/M1: the library formats nothing for styles, skeletons, intervals,
       // or relative times yet.
       return ""
     }
-    // M1: format the explicit pattern. The fixtures' instants are in the
-    // listed zones; M1 formats with offset 0 (UTC), so only Etc/UTC cases can
-    // match. The harness records the rest as expected failures.
     let fmt = DateFormat(locale: c.locale, timeZone: c.timeZone)
-    return fmt.format(instant: c.instant, pattern: pattern, offsetSeconds: 0) ?? ""
+    return fmt.format(instant: c.instant, pattern: pattern) ?? ""
   }
 }
