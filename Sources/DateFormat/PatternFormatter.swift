@@ -13,6 +13,9 @@ struct PatternFormatter {
   /// the generated tables. M1 uses the numeric fields and the English names
   /// as a fallback until the locale tables are wired (M2).
   let localeData: LocaleDateData
+  /// The locale's tag (e.g. "en", "en-GB"), used by the `B` flexible day period
+  /// to look up the locale's day-period rule set.
+  let locale: String
   /// The locale's first day of the week (0 = Sunday … 6 = Saturday), used by
   /// the standalone day-of-week number forms (`c`, `cc`).
   let firstDayOfWeek: Int
@@ -323,8 +326,11 @@ struct PatternFormatter {
       // the narrow form ("a"/"p"). The locale's day-period names.
       return formatDayPeriod(fields.dayPeriod, width: width)
     case .flexibleDayPeriod:
-      // B: flexible day period (midnight, noon, …). M1: numeric-ish fallback.
-      return ""
+      // B: the flexible day period (midnight, in the morning, noon, in the
+      // afternoon, in the evening, at night, …). The locale's day-period rule
+      // set gives the hour ranges; the name comes from the locale's day-period
+      // names at the wide width.
+      return formatFlexibleDayPeriod(hour: fields.hour, width: width)
     case .zoneGenericLocation:
       // z: the generic time zone name (M3). Width 1–3 is the generic short,
       // width 4+ the generic long. The metazone/zone name for the instant's DST
@@ -675,6 +681,56 @@ struct PatternFormatter {
     }
   }
 
+  /// Format the flexible day period (`B`) for an hour (0–23). The locale's
+  /// day-period rule set (the CLDR `dayPeriods` supplemental) gives the hour
+  /// ranges: each period has a `_from`/`_before` range (or an `_at` instant),
+  /// and the hour selects the period whose range contains it. The period's name
+  /// comes from the locale's day-period names (the `format` context, wide
+  /// width). Returns "" when the locale has no rule set.
+  private func formatFlexibleDayPeriod(hour: Int, width: Int) -> String {
+    let rules = GeneratedSupplemental.dayPeriodRules
+    // The locale's rule set, falling back to the base language then English.
+    let base = String(locale.split(separator: "-").first ?? "")
+    let ruleSet = (rules[locale] as? [String: Any])
+      ?? (rules[base] as? [String: Any])
+      ?? (rules["en"] as? [String: Any])
+    guard let ruleSet = ruleSet else { return "" }
+    // Find the period whose range contains the hour. The `_from`/`_before`
+    // ranges take precedence over the `_at` instants (a `_from` range that
+    // covers the hour wins over an `_at` point at the same time, e.g. English
+    // "morning1" 00:00–11:59 over "midnight" at 00:00).
+    var selected: String?
+    // First pass: the `_from`/`_before` ranges.
+    for (period, rule) in ruleSet {
+      guard let rule = rule as? [String: Any] else { continue }
+      guard let from = rule["_from"] as? String else { continue }
+      let before = rule["_before"] as? String ?? "24:00"
+      let fromHour = Int(from.prefix(2)) ?? 0
+      let beforeHour = Int(before.prefix(2)) ?? 24
+      if hour >= fromHour && hour < beforeHour {
+        selected = period
+        break
+      }
+    }
+    // Second pass: the `_at` instants (midnight, noon), when no range matched.
+    if selected == nil {
+      for (period, rule) in ruleSet {
+        guard let rule = rule as? [String: Any] else { continue }
+        guard let at = rule["_at"] as? String else { continue }
+        let atHour = Int(at.prefix(2)) ?? -1
+        if hour == atHour {
+          selected = period
+          break
+        }
+      }
+    }
+    guard let period = selected else { return "" }
+    // The period's name from the locale's day-period names (format context, wide).
+    let dayPeriods = localeData.dayPeriodsRaw?["format"] as? [String: Any]
+    let wide = dayPeriods?["wide"] as? [String: String]
+    return wide?[period] ?? ""
+  }
+
   /// Format a quarter with its width. Width 1–2: the number (padded); 3: the
   /// abbreviated name; 4: the wide name; 5: the narrow name. The stand-alone
   /// flag selects the stand-alone names.
@@ -765,6 +821,10 @@ struct LocaleDateData {
   let standAloneQuarterNames: [PatternFormatter.Name]
   /// The day-period names (am/pm), wide and narrow.
   let dayPeriodNames: (am: PatternFormatter.Name, pm: PatternFormatter.Name)
+  /// The locale's raw day-periods data (the `format`/`stand-alone` contexts with
+  /// the wide/abbreviated/narrow names), for the `B` flexible day period's period
+  /// names (midnight, morning1, noon, …).
+  let dayPeriodsRaw: [String: Any]?
   /// The era names (AD/BC), wide, abbreviated, and narrow.
   let eraNames: (ad: PatternFormatter.Name, bc: PatternFormatter.Name)
   /// The locale's time zone names (zone, metazone, gmtFormat), read from the
@@ -849,6 +909,7 @@ struct LocaleDateData {
       am: .init(wide: "AM", abbreviated: "AM", narrow: "a"),
       pm: .init(wide: "PM", abbreviated: "PM", narrow: "p")
     ),
+    dayPeriodsRaw: nil,
     eraNames: (
       ad: .init(wide: "Anno Domini", abbreviated: "AD", narrow: "A"),
       bc: .init(wide: "Before Christ", abbreviated: "BC", narrow: "B")
@@ -939,6 +1000,7 @@ struct LocaleDateData {
       am: .init(wide: "AM", abbreviated: "AM", narrow: "AM"),
       pm: .init(wide: "PM", abbreviated: "PM", narrow: "PM")
     ),
+    dayPeriodsRaw: nil,
     eraNames: (
       ad: .init(wide: "CE", abbreviated: "CE", narrow: "CE"),
       bc: .init(wide: "BCE", abbreviated: "BCE", narrow: "BCE")

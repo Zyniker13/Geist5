@@ -174,6 +174,7 @@ enum LocaleDateResolver {
       quarterNames: formatQuarterNames,
       standAloneQuarterNames: standAloneQuarterNames,
       dayPeriodNames: dayPeriodNames,
+      dayPeriodsRaw: dayPeriods,
       eraNames: eraNames,
       timeZoneNames: timeZoneNames,
       territories: territories,

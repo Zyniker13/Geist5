@@ -55,7 +55,7 @@ public struct DateFormat {
       utcSeconds: instant, offsetSeconds: offset,
       firstDayOfWeek: firstDayOfWeek, minimalDays: minimalDays
     )
-    let formatter = PatternFormatter(localeData: dateData, firstDayOfWeek: firstDayOfWeek, timeZone: timeZone, instant: instant)
+    let formatter = PatternFormatter(localeData: dateData, locale: locale, firstDayOfWeek: firstDayOfWeek, timeZone: timeZone, instant: instant)
     return formatter.format(fields, items: items)
   }
 
@@ -78,7 +78,7 @@ public struct DateFormat {
       utcSeconds: instant, offsetSeconds: offset,
       firstDayOfWeek: firstDayOfWeek, minimalDays: minimalDays
     )
-    let formatter = PatternFormatter(localeData: dateData, firstDayOfWeek: firstDayOfWeek, timeZone: timeZone, instant: instant)
+    let formatter = PatternFormatter(localeData: dateData, locale: locale, firstDayOfWeek: firstDayOfWeek, timeZone: timeZone, instant: instant)
     return formatter.formatStyle(fields, dateStyle: dateStyle, timeStyle: timeStyle)
   }
 
@@ -92,7 +92,7 @@ public struct DateFormat {
       utcSeconds: instant, offsetSeconds: offset,
       firstDayOfWeek: firstDayOfWeek, minimalDays: minimalDays
     )
-    let formatter = PatternFormatter(localeData: dateData, firstDayOfWeek: firstDayOfWeek, timeZone: timeZone, instant: instant)
+    let formatter = PatternFormatter(localeData: dateData, locale: locale, firstDayOfWeek: firstDayOfWeek, timeZone: timeZone, instant: instant)
     return formatter.formatSkeleton(fields, skeleton: skeleton)
   }
 
