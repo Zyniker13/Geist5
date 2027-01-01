@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 24: the `E`/`EE` skeleton's exact-match width bump. ICU's `adjustFieldTypes` bumps the format day-of-week (`E`) field's width to at least 3 even on an exact availableFormat match ("E" widths 1–3 are equivalent), so the Norwegian "E" skeleton that matches the "cccccc" availableFormat now formats at width 3 (the abbreviated "tor.") instead of width 6 (the narrow "T"). The stand-alone `c` field keeps its numeric widths 1–2. Conformance: 501510/533988 cases pass (up from 501426), expected-failures.txt 32478. check.sh green.
-- **Next step:** M3 — the residual failures: the fa/th Persian/Buddhist calendars (14537 cases), the Um/Us/QH/QHm skeletons for non-en locales (the comma separator and time-part widths vary), the ja/zh month-name doubling (MMMdd/LLL/LLLL), and the remaining scattered cases. Done when every fixture passes.
+- **Last done:** M3 step 25: the skeleton matcher keeps the matched availableFormat's field width when the skeleton's field width equals the matched key's field width. This stops a pattern like the Japanese "M月" (month + the literal 月, whose month name already ends in 月) from being widened to "MMM月" and doubling the 月 — the ja/zh `LLL`/`MMMdd` skeletons now match. Conformance: 502557/533988 cases pass (up from 501510), expected-failures.txt 31431. check.sh green.
+- **Next step:** M3 — the residual failures: the fa/th Persian/Buddhist calendars (14537 cases), the Um/Us/QH/QHm skeletons for non-en locales (the comma separator and time-part widths vary), the ja `LLLL` month doubling, and the remaining scattered cases. Done when every fixture passes.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer

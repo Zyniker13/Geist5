@@ -139,6 +139,7 @@ struct PatternFormatter {
     let skeletonFields = SkeletonSkeletonFields(skeleton, prefers24Hour: prefers24Hour)
     var bestKey: String?
     var bestPattern: String?
+    var bestKeyFields: SkeletonSkeletonFields?
     var bestDistance = Int.max
     for (key, pattern) in availableFormats {
       let keyFields = SkeletonSkeletonFields(key, prefers24Hour: prefers24Hour)
@@ -151,12 +152,13 @@ struct PatternFormatter {
           bestDistance = distance
           bestKey = key
           bestPattern = pattern
+          bestKeyFields = keyFields
         }
       }
     }
     if let pattern = bestPattern {
       // Adjust the pattern's field widths to the skeleton's widths.
-      let adjusted = adjustPatternWidths(pattern, to: skeletonFields)
+      let adjusted = adjustPatternWidths(pattern, to: skeletonFields, matchedKeyFields: bestKeyFields)
       return formatPattern(adjusted, fields: fields)
     }
     // No availableFormat match. ICU's DateTimePatternGenerator synthesizes a
@@ -314,7 +316,7 @@ struct PatternFormatter {
   /// becomes "ccc"). For a NUMERIC field (year, day, hour, minute, second, week)
   /// the field takes `max(skeleton width, pattern width)` — ICU widens a numeric
   /// field to the skeleton's width but never narrows it below the pattern's.
-  private func adjustPatternWidths(_ pattern: String, to target: SkeletonSkeletonFields) -> String {
+  private func adjustPatternWidths(_ pattern: String, to target: SkeletonSkeletonFields, matchedKeyFields: SkeletonSkeletonFields? = nil) -> String {
     var out = ""
     var i = pattern.startIndex
     while i < pattern.endIndex {
@@ -340,6 +342,15 @@ struct PatternFormatter {
             // rather than collapsing to the `c` numeric form.
             if cls == "dayOfWeek" && target.skeletonDayOfWeekIsFormat {
               width = max(targetWidth, 3)
+            } else if let matched = matchedKeyFields,
+                      matched.classWidths[cls] == targetWidth {
+              // ICU's adjustFieldTypes keeps the FOUND pattern's field length
+              // when the skeleton's field length equals the matched availableFormat
+              // key's field length (skelFieldLen == reqFieldLen). This stops a
+              // pattern like the Japanese "M月" (month + the literal 月, whose
+              // month name already ends in 月) from being widened to "MMM月" and
+              // doubling the 月.
+              width = patternWidth
             } else {
               width = targetWidth
             }
