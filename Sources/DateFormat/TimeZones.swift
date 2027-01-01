@@ -28,54 +28,76 @@ enum TimeZones {
     guard let info = metaZones["metazoneInfo"] as? [String: Any],
       let timezone = info["timezone"] as? [String: Any]
     else { return nil }
-    let parts = zone.split(separator: "/")
-    guard parts.count == 2 else { return nil }
-    let continent = String(parts[0])
-    let city = String(parts[1])
-    guard let continentEntry = timezone[continent] as? [String: Any],
-      let entries = continentEntry[city] as? [[String: Any]]
-    else { return nil }
-    // The zone's local time at the instant, as "YYYY-MM-DD HH:MM" (UTC when the
-    // database is unavailable). The bounds are local wall-clock times, so this
-    // compares like with like.
-    let local = localString(zone: zone, instant: instant)
-    // Find the entry whose [_from, _to) contains the local time. An entry with no
-    // _from starts at the beginning of time; no _to ends at the end of time.
+    // The CLDR metaZones key the zones by their (older) CLDR names; the tz database
+    // renamed some (Asia/Kolkata was Asia/Calcutta in the CLDR). When the zone is not
+    // in the metaZones, try its canonical CLDR alias.
+    let candidates = [zone] + (zoneAliases[zone] ?? [])
+    for candidate in candidates {
+      let parts = candidate.split(separator: "/")
+      guard parts.count == 2 else { continue }
+      let continent = String(parts[0])
+      let city = String(parts[1])
+      guard let continentEntry = timezone[continent] as? [String: Any],
+        let entries = continentEntry[city] as? [[String: Any]]
+      else { continue }
+      if let result = metazone(entries: entries, zone: zone, instant: instant) {
+        return result
+      }
+    }
+    return nil
+  }
+
+  /// The known tz-database zone names whose CLDR metaZones key differs (the CLDR uses
+  /// an older name). ICU resolves these via its keyTypeData typeAlias; the library
+  /// carries the same small map so the metazone lookup finds the CLDR entry.
+  private static let zoneAliases: [String: [String]] = [
+    "Asia/Kolkata": ["Asia/Calcutta"],
+  ]
+
+  /// Find the metazone for a zone's metaZones entries at an instant. ICU parses the
+  /// `_from`/`_to` bounds as UTC ("yyyy-MM-dd HH:mm") and compares them against the UTC
+  /// instant; an entry with no bounds covers [1970-01-01 00:00 UTC, 9999-12-31 23:59 UTC],
+  /// so instants before the epoch or after 9999 fall outside every metazone (the caller
+  /// falls back to the localized GMT).
+  private static func metazone(entries: [[String: Any]], zone: String, instant: Int) -> String? {
+    // The instant as a UTC "YYYY-MM-dd HH:mm" string, compared lexicographically against
+    // the bounds (which are also "YYYY-MM-dd HH:mm" UTC).
+    let utc = utcString(instant)
+    // The default coverage when an entry has no _from/_to: [1970-01-01 00:00, 9999-12-31 23:59].
+    let defaultFrom = "1970-01-01 00:00"
+    let defaultTo = "9999-12-31 23:59"
     var best: (mzone: String, from: String)?
     for entry in entries {
       guard let uses = entry["usesMetazone"] as? [String: Any],
         let mzone = uses["_mzone"] as? String
       else { continue }
-      let from = uses["_from"] as? String
-      let to = uses["_to"] as? String
-      // The local time must be >= _from (when present) and < _to (when present).
-      if let from = from, local < from { continue }
-      if let to = to, local >= to { continue }
+      let from = uses["_from"] as? String ?? defaultFrom
+      let to = uses["_to"] as? String ?? defaultTo
+      // The UTC instant must be >= from and < to.
+      if utc < from { continue }
+      if utc >= to { continue }
       // Among matching entries, prefer the one with the latest _from (the most
       // specific/recent range).
-      if best == nil || (from ?? "") > (best!.from) {
-        best = (mzone, from ?? "")
+      if best == nil || from > best!.from {
+        best = (mzone, from)
       }
     }
     return best?.mzone
   }
 
-  /// The zone's local time at an instant as "YYYY-MM-DD HH:MM" (the wall-clock
-  /// reading), using the swift-tz database's offset. Falls back to the UTC reading
-  /// when the database or zone is unavailable.
-  static func localString(zone: String, instant: Int) -> String {
-    guard let z = database?.zone(named: zone) else {
-      return utcString(instant)
-    }
-    let localInstant = Int64(instant) + Int64(offset(zone: zone, at: instant))
-    return utcString(Int(localInstant))
-  }
-
-  /// The UTC time at an instant as "YYYY-MM-DD HH:MM".
+  /// The UTC time at an instant as "YYYY-MM-DD HH:MM". Negative instants (before the
+  /// epoch) use floor division so the day and time-of-day are correct (Swift's `/` and
+  /// `%` truncate toward zero, which would put -1s at 1970-01-01 00:00 instead of
+  /// 1969-12-31 23:59).
   static func utcString(_ instant: Int) -> String {
     let seconds = Int64(instant)
-    let days = seconds / 86400
-    let rem = seconds % 86400
+    // Floor division for the day count and the remainder (both non-negative).
+    var days = seconds / 86400
+    var rem = seconds % 86400
+    if rem < 0 {
+      days -= 1
+      rem += 86400
+    }
     let (year, month, day) = civilFromDays(days)
     let hour = rem / 3600
     let minute = (rem % 3600) / 60
