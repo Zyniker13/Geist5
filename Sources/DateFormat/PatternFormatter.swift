@@ -328,9 +328,11 @@ struct PatternFormatter {
       // instant's DST type, the zone's own short name, or the localized GMT.
       return formatGenericZone()
     case .zoneSpecific:
-      // v: the specific/exemplar time zone name (M3). The zone's long generic
-      // name, the exemplar city with the region format, or the localized GMT.
-      return formatSpecificZone()
+      // v: the specific/exemplar time zone name (M3). Width 1 is the generic
+      // short non-location format; width 4 is the generic long. The metazone
+      // short/long generic, the country/exemplar with the region format, or the
+      // localized GMT.
+      return formatSpecificZone(width: width)
     case .localizedGMTOffset, .localizedGMTOffsetInline, .zoneExemplarLocation,
          .iso8601Basic, .iso8601Extended:
       // Other time zone formats land in later milestones; emit a placeholder.
@@ -343,8 +345,8 @@ struct PatternFormatter {
   private func formatGenericZone() -> String {
     let tzNames = localeData.timeZoneNames
     let metazoneTable = tzNames?["metazone"] as? [String: Any]
-    // The zone's metazone (from the metaZones data).
-    if let metazoneName = TimeZones.metazone(for: timeZone),
+    // The zone's metazone at the instant (from the metaZones data).
+    if let metazoneName = TimeZones.metazone(for: timeZone, at: instant),
       let metazone = metazoneTable?[metazoneName] as? [String: Any],
       let short = metazone["short"] as? [String: Any]
     {
@@ -367,35 +369,75 @@ struct PatternFormatter {
 
   /// The specific/exemplar time zone name (`v`): the metazone generic short
   /// name, the zone's long generic name, the exemplar city with the region
-  /// format, or the localized GMT.
-  private func formatSpecificZone() -> String {
+  /// format, or the localized GMT. Width 1 is the generic short non-location
+  /// format; width 4 is the generic long.
+  private func formatSpecificZone(width: Int) -> String {
     let tzNames = localeData.timeZoneNames
     let metazoneTable = tzNames?["metazone"] as? [String: Any]
-    // The metazone's generic short name (e.g. "ET" for America_Eastern).
-    if let metazoneName = TimeZones.metazone(for: timeZone),
-      let metazone = metazoneTable?[metazoneName] as? [String: Any],
-      let short = metazone["short"] as? [String: Any],
-      let generic = short["generic"] as? String
+    // The metazone's generic name. Width 1 uses the short generic (e.g. "ET" for
+    // America_Eastern); width 4 uses the long generic. ICU's `v` field is the
+    // generic non-location format.
+    let useLong = width >= 4
+    if let metazoneName = TimeZones.metazone(for: timeZone, at: instant),
+      let metazone = metazoneTable?[metazoneName] as? [String: Any]
     {
-      return generic
+      let section = useLong ? (metazone["long"] as? [String: Any]) : (metazone["short"] as? [String: Any])
+      if let generic = section?["generic"] as? String {
+        return generic
+      }
     }
-    // The zone's long generic name.
-    if let zoneEntry = lookupZone(tzNames),
-      let long = zoneEntry["long"] as? [String: Any],
-      let generic = long["generic"] as? String
-    {
-      return generic
-    }
-    // The metazone's long generic name.
-    if let metazoneName = TimeZones.metazone(for: timeZone),
-      let metazone = metazoneTable?[metazoneName] as? [String: Any],
-      let long = metazone["long"] as? [String: Any],
-      let generic = long["generic"] as? String
-    {
-      return generic
+    // No metazone generic name: ICU falls back to the generic location name — the
+    // country name with the region format when the zone is the country's primary
+    // zone, else the exemplar city with the region format (M3).
+    if let name = genericLocationName() {
+      return name
     }
     // Fall back to the localized GMT.
     return localizedGMT()
+  }
+
+  /// The generic location name for the `v` field when the metazone has no short
+  /// name: the country name with the locale's region format when the zone is its
+  /// country's primary zone, else the exemplar city with the region format. Returns
+  /// nil when the zone has no country (the caller falls back to the localized GMT).
+  private func genericLocationName() -> String? {
+    let zoneCountries = GeneratedSupplemental.zoneCountries
+    guard let zoneTable = zoneCountries["zone"] as? [String: String],
+      let country = zoneTable[timeZone]
+    else {
+      return nil
+    }
+    let primaryZones = zoneCountries["primaryZones"] as? [String: String] ?? [:]
+    let singleZoneCountries = Set(zoneCountries["singleZoneCountries"] as? [String] ?? [])
+    // isPrimary: the country has a single canonical zone, or the zone is the
+    // country's designated primary zone.
+    let isPrimary = singleZoneCountries.contains(country) || primaryZones[country] == timeZone
+    // The location: the country name when primary, else the exemplar city.
+    let location: String
+    if isPrimary {
+      guard let countryName = localeData.territories?[country] else { return nil }
+      location = countryName
+    } else {
+      location = exemplarCity()
+    }
+    let regionFormat = (localeData.timeZoneNames?["regionFormat"] as? String) ?? "{0} Time"
+    return regionFormat.replacingOccurrences(of: "{0}", with: location)
+  }
+
+  /// The exemplar city for the zone: the locale's `exemplarCity` for the zone when
+  /// present, else the city part of the zone ID (the segment after the slash, with
+  /// underscores replaced by spaces).
+  private func exemplarCity() -> String {
+    if let zoneEntry = lookupZone(localeData.timeZoneNames),
+      let city = zoneEntry["exemplarCity"] as? String, !city.isEmpty
+    {
+      return city
+    }
+    // The city part of the zone ID (e.g. "Australia/Sydney" → "Sydney").
+    if let slash = timeZone.lastIndex(of: "/") {
+      return String(timeZone[timeZone.index(after: slash)...]).replacingOccurrences(of: "_", with: " ")
+    }
+    return timeZone.replacingOccurrences(of: "_", with: " ")
   }
 
   /// Look up the zone's entry in the locale's timeZoneNames zone table. The
@@ -694,6 +736,9 @@ struct LocaleDateData {
   /// The locale's time zone names (zone, metazone, gmtFormat), read from the
   /// generated CLDR tables. Used by the `z` and `v` fields (M3).
   let timeZoneNames: [String: Any]?
+  /// The locale's territory display names (DE → "Germany"), read from the generated
+  /// CLDR tables. Used by the `v` field's country/exemplar fallback (M3).
+  let territories: [String: String]?
   /// The locale's default numbering system (e.g. "latn", "arabext", "mymr"),
   /// used to convert digits in the formatted output (M2).
   let numberingSystem: String
@@ -775,6 +820,7 @@ struct LocaleDateData {
       bc: .init(wide: "Before Christ", abbreviated: "BC", narrow: "B")
     ),
     timeZoneNames: nil,
+    territories: nil,
     numberingSystem: "latn",
     dateFormats: [
       "full": "EEEE, MMMM d, y",
@@ -864,6 +910,7 @@ struct LocaleDateData {
       bc: .init(wide: "BCE", abbreviated: "BCE", narrow: "BCE")
     ),
     timeZoneNames: nil,
+    territories: nil,
     numberingSystem: "latn",
     dateFormats: [
       "full": "EEEE, MMMM d, y",

@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 5: the `U` skeleton field. The `U` year field (ICU's DateTimePatternGenerator uses "U" for the year in skeletons, like "j" for the hour12) maps to the year field class and formats like "y". Conformance: 388554/533988 cases pass (up from 385530), expected-failures.txt 145434. check.sh green.
-- **Next step:** M3 — the full time zone fallback chain: the exemplar city/country with the region format for `v` (Europe/Berlin → "Germany Time"), the metazone by date with historical bounds, and the remaining `O`/`Z`/`V`/ISO 8601 forms. Done when every time zone fixture passes.
+- **Last done:** M3 step 6: the `v` field's country/exemplar fallback and instant-aware metazone bounds. The `v` field (generic short/long non-location) now follows ICU: the metazone short (width 1) / long (width 4) generic, else the country name with the region format when the zone is its country's primary zone, else the exemplar city with the region format, else the localized GMT. Vendored the territory display names (territories.json) and a zone→country/primaryZones table (from zone1970.tab + CLDR primaryZones). `TimeZones.metazone(for:at:)` resolves the metazone against the `_from`/`_to` wall-clock bounds at an instant. Conformance: 397663/533988 cases pass (up from 388554), expected-failures.txt 136325. check.sh green.
+- **Next step:** M3 — the remaining time zone forms: the `O`/`Z`/`V`/ISO 8601 zone fields, and the `z` field's historical metazone coverage edge cases (America/New_York 1945/1950/1969/9999 fall back to GMT in ICU). Done when every time zone fixture passes.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer
