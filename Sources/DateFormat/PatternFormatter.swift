@@ -29,9 +29,43 @@ struct PatternFormatter {
     for item in items {
       switch item {
       case .literal(let text):
+        // Literal text (including names with ASCII digits like "Q1") is kept
+        // verbatim; only the computed numeric field values are digit-localized.
         out += text
       case .field(let field, let width):
+        // formatField digit-localizes its own numeric output (the localization
+        // is width-dependent: Q width 1 is a number, Q width 3 is a name).
         out += formatField(field, width: width, fields: fields)
+      }
+    }
+    return out
+  }
+
+  /// Convert the ASCII digits in `text` to the locale's numbering system's
+  /// digits (M2). The "latn" system (and any system whose digits are the ASCII
+  /// digits) needs no conversion. Applied only to computed numeric field values,
+  /// never to literal names (which may carry ASCII digits as part of the name).
+  private func localizeDigits(_ text: String) -> String {
+    let system = localeData.numberingSystem
+    guard system != "latn" else { return text }
+    // The locale's numbering system digits, from the generated numberingSystems
+    // table.
+    let systems = GeneratedSupplemental.numberingSystems
+    guard let systemData = systems[system] as? [String: Any],
+      let digits = systemData["_digits"] as? String,
+      digits.count == 10
+    else {
+      return text
+    }
+    var out = ""
+    out.reserveCapacity(text.count)
+    for scalar in text.unicodeScalars {
+      if scalar.value >= 0x30 && scalar.value <= 0x39 {
+        let index = Int(scalar.value - 0x30)
+        let digitIndex = digits.index(digits.startIndex, offsetBy: index)
+        out.append(digits[digitIndex])
+      } else {
+        out.unicodeScalars.append(scalar)
       }
     }
     return out
@@ -196,7 +230,10 @@ struct PatternFormatter {
     return out
   }
 
-  /// Format one field with its width.
+  /// Format one field with its width. The numeric fields digit-localize their
+  /// output to the locale's numbering system; the name fields (era, month/
+  /// weekday/quarter/day-period names) keep their ASCII digits, which are part
+  /// of the name.
   private func formatField(_ field: DateField, width: Int, fields: CalendarFields) -> String {
     switch field {
     case .era:
@@ -207,51 +244,66 @@ struct PatternFormatter {
       // y: the year. Width 1: at least 2 digits (no padding beyond); 2: the
       // abbreviated year (last 2 digits); 3–4: the full year padded to 4;
       // 5+: the cyclic year (handled by the formatter's cyclic flag, M2).
-      return formatYear(fields.year, width: width)
+      return localizeDigits(formatYear(fields.year, width: width))
     case .yearOfWeekBased:
-      return formatYear(fields.year, width: width)
+      return localizeDigits(formatYear(fields.year, width: width))
     case .quarter:
-      // Q: the quarter. Width 1–2: the number (padded); 3: the abbreviated
-      // name ("Q1"); 4: the wide name ("1st quarter"); 5: the narrow name.
+      // Q: the quarter. Width 1–2: the number (padded, localized); 3: the
+      // abbreviated name ("Q1", not localized); 4: the wide name; 5: the narrow.
+      if width <= 2 {
+        return localizeDigits(formatQuarter(fields.quarter, width: width, standAlone: false))
+      }
       return formatQuarter(fields.quarter, width: width, standAlone: false)
     case .month:
+      // M: the month. Width 1–2: the number (localized); 3–5: the name.
+      if width <= 2 {
+        return localizeDigits(formatMonth(fields.month, width: width, standAlone: false))
+      }
       return formatMonth(fields.month, width: width, standAlone: false)
     case .standAloneMonth:
+      if width <= 2 {
+        return localizeDigits(formatMonth(fields.month, width: width, standAlone: true))
+      }
       return formatMonth(fields.month, width: width, standAlone: true)
     case .weekOfYear:
-      return pad(fields.weekOfYear, width: max(width, 1), min: 1)
+      return localizeDigits(pad(fields.weekOfYear, width: max(width, 1), min: 1))
     case .weekOfMonth:
-      return pad(fields.weekOfMonth, width: max(width, 1), min: 1)
+      return localizeDigits(pad(fields.weekOfMonth, width: max(width, 1), min: 1))
     case .dayOfYear:
-      return pad(fields.dayOfYear, width: max(width, 1), min: 1)
+      return localizeDigits(pad(fields.dayOfYear, width: max(width, 1), min: 1))
     case .dayOfMonth:
-      return pad(fields.day, width: max(width, 1), min: 1)
+      return localizeDigits(pad(fields.day, width: max(width, 1), min: 1))
     case .dayOfWeek, .dayOfWeekStandalone:
-      return formatWeekday(fields, width: width, absolute: fields.dayOfWeekAbsolute, firstDayOfWeek: firstDayOfWeek, standalone: field == .dayOfWeekStandalone)
+      // E/c: width 1–2 (c only) is the number; 3–5 is the name.
+      let formatted = formatWeekday(fields, width: width, absolute: fields.dayOfWeekAbsolute, firstDayOfWeek: firstDayOfWeek, standalone: field == .dayOfWeekStandalone)
+      if field == .dayOfWeekStandalone && width <= 2 {
+        return localizeDigits(formatted)
+      }
+      return formatted
     case .hour12:
       // h: 1–12. Width 1: at least 1 digit; width 2+: padded to 2.
       let h = fields.hour % 12 == 0 ? 12 : fields.hour % 12
-      return pad(h, width: max(width, 1), min: width >= 2 ? 2 : 1)
+      return localizeDigits(pad(h, width: max(width, 1), min: width >= 2 ? 2 : 1))
     case .hour24:
       // H: 0–23. Width 1: at least 1 digit; width 2+: padded to 2.
-      return pad(fields.hour, width: max(width, 1), min: width >= 2 ? 2 : 1)
+      return localizeDigits(pad(fields.hour, width: max(width, 1), min: width >= 2 ? 2 : 1))
     case .hour11:
       // K: 0–11. Width 1: at least 1 digit; width 2+: padded to 2.
-      return pad(fields.hour % 12, width: max(width, 1), min: width >= 2 ? 2 : 1)
+      return localizeDigits(pad(fields.hour % 12, width: max(width, 1), min: width >= 2 ? 2 : 1))
     case .hour24one:
       // k: 1–24. Width 1: at least 1 digit; width 2+: padded to 2.
       let k = fields.hour == 0 ? 24 : fields.hour
-      return pad(k, width: max(width, 1), min: width >= 2 ? 2 : 1)
+      return localizeDigits(pad(k, width: max(width, 1), min: width >= 2 ? 2 : 1))
     case .minute:
       // m: 0–59. Width 1: at least 1 digit; width 2+: padded to 2.
-      return pad(fields.minute, width: max(width, 1), min: width >= 2 ? 2 : 1)
+      return localizeDigits(pad(fields.minute, width: max(width, 1), min: width >= 2 ? 2 : 1))
     case .second:
       // s: 0–59. Width 1: at least 1 digit; width 2+: padded to 2.
-      return pad(fields.second, width: max(width, 1), min: width >= 2 ? 2 : 1)
+      return localizeDigits(pad(fields.second, width: max(width, 1), min: width >= 2 ? 2 : 1))
     case .fractionalSecond:
       // S: fractional seconds. Width is the number of digits.
       let frac = String(fields.nanosecond).padding(toLength: 9, withPad: "0", startingAt: 0)
-      return String(frac.prefix(max(width, 1)))
+      return localizeDigits(String(frac.prefix(max(width, 1))))
     case .dayPeriod, .dayPeriodStandAlone:
       // a / b: am/pm. Width 1–4: the wide/abbreviated form ("AM"/"PM"); 5:
       // the narrow form ("a"/"p"). The locale's day-period names.
@@ -355,7 +407,8 @@ struct PatternFormatter {
     let gmtFormat = (tzNames?["gmtFormat"] as? String) ?? "GMT{0}"
     let offset = TimeZones.offset(zone: timeZone, at: instant)
     let offsetString = formatGMTOffset(offset)
-    return gmtFormat.replacingOccurrences(of: "{0}", with: offsetString)
+    // The GMT offset digits are localized to the locale's numbering system.
+    return localizeDigits(gmtFormat.replacingOccurrences(of: "{0}", with: offsetString))
   }
 
   /// Format a UTC offset in seconds as the localized GMT offset suffix: the
@@ -616,6 +669,9 @@ struct LocaleDateData {
   /// The locale's time zone names (zone, metazone, gmtFormat), read from the
   /// generated CLDR tables. Used by the `z` and `v` fields (M3).
   let timeZoneNames: [String: Any]?
+  /// The locale's default numbering system (e.g. "latn", "arabext", "mymr"),
+  /// used to convert digits in the formatted output (M2).
+  let numberingSystem: String
   /// The date style patterns (full, long, medium, short), keyed by style.
   let dateFormats: [String: String]
   /// The time style patterns (full, long, medium, short), keyed by style.
@@ -694,6 +750,7 @@ struct LocaleDateData {
       bc: .init(wide: "Before Christ", abbreviated: "BC", narrow: "B")
     ),
     timeZoneNames: nil,
+    numberingSystem: "latn",
     dateFormats: [
       "full": "EEEE, MMMM d, y",
       "long": "MMMM d, y",
@@ -782,6 +839,7 @@ struct LocaleDateData {
       bc: .init(wide: "Before Christ", abbreviated: "BC", narrow: "B")
     ),
     timeZoneNames: nil,
+    numberingSystem: "latn",
     dateFormats: [
       "full": "EEEE, MMMM d, y",
       "long": "MMMM d, y",

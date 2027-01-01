@@ -54,6 +54,29 @@ enum DateField: String, CaseIterable {
   case iso8601Extended = "x"
 }
 
+extension DateField {
+  /// Whether the field's output is a computed number whose digits should be
+  /// localized to the locale's numbering system. The name fields (era, month
+  /// name, weekday name, quarter name at name widths, day period) carry names
+  /// whose ASCII digits are part of the name and are not converted; the
+  /// formatter decides per width. The purely numeric fields are always
+  /// localized.
+  var isNumeric: Bool {
+    switch self {
+    case .year, .yearOfWeekBased, .weekOfYear, .weekOfMonth, .dayOfYear,
+         .dayOfMonth, .hour12, .hour24, .hour11, .hour24one, .minute, .second,
+         .fractionalSecond:
+      return true
+    case .era, .month, .standAloneMonth, .dayOfWeek, .dayOfWeekStandalone,
+         .quarter, .dayPeriod, .dayPeriodStandAlone, .flexibleDayPeriod,
+         .zoneGenericLocation, .zoneSpecific, .localizedGMTOffset,
+         .localizedGMTOffsetInline, .zoneExemplarLocation, .iso8601Basic,
+         .iso8601Extended:
+      return false
+    }
+  }
+}
+
 /// Parse an LDML pattern into pattern items. Throws on an unbalanced quote.
 enum PatternParser {
   /// Parse `pattern` into items. Quoted text ('…') is a literal with the

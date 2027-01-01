@@ -182,6 +182,11 @@ def generate(out_dir):
             tz_path = os.path.join(loc_dir, "timeZoneNames.json")
             if os.path.exists(tz_path):
                 entry["timeZoneNames"] = load_json(tz_path)["main"][loc]["dates"]["timeZoneNames"]
+            # M2: the locale's default numbering system, for digit conversion.
+            numbers_path = os.path.join(loc_dir, "numbers.json")
+            if os.path.exists(numbers_path):
+                numbers = load_json(numbers_path)["main"][loc]["numbers"]
+                entry["defaultNumberingSystem"] = numbers.get("defaultNumberingSystem", "latn")
             locale_data[loc] = entry
         write_table_file(
             os.path.join(out_dir, f"{batch_name}.swift"),

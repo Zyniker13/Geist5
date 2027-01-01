@@ -158,6 +158,8 @@ enum LocaleDateResolver {
     let eraNames = eraNames(from: eras)
     // M3: the time zone names (zone, metazone, gmtFormat).
     let timeZoneNames = entry["timeZoneNames"] as? [String: Any]
+    // M2: the locale's default numbering system, for digit conversion.
+    let numberingSystem = entry["defaultNumberingSystem"] as? String ?? "latn"
     // M2: the date/time style patterns, skeletons, and the atTime combining
     // patterns.
     let dateFormats = gregorian["dateFormats"] as? [String: String] ?? [:]
@@ -174,6 +176,7 @@ enum LocaleDateResolver {
       dayPeriodNames: dayPeriodNames,
       eraNames: eraNames,
       timeZoneNames: timeZoneNames,
+      numberingSystem: numberingSystem,
       dateFormats: dateFormats,
       timeFormats: timeFormats,
       dateTimeFormats: dateTimeFormats,
