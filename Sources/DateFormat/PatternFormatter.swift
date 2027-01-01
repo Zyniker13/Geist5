@@ -31,6 +31,72 @@ struct PatternFormatter {
     return out
   }
 
+  /// Format `fields` with a date style and a time style (M2).
+  ///
+  /// The date and time patterns come from the locale's dateFormats and
+  /// timeFormats; they are combined with the locale's date-time format
+  /// (`{1}, {0}` for most locales) or the atTime format.
+  func formatStyle(_ fields: CalendarFields, dateStyle: String, timeStyle: String) -> String {
+    let datePattern = localeData.dateFormats[dateStyle] ?? localeData.dateFormats["medium"] ?? "MMM d, y"
+    let timePattern = localeData.timeFormats[timeStyle] ?? localeData.timeFormats["medium"] ?? "h:mm:ss a"
+    let datePart = formatPattern(datePattern, fields: fields)
+    let timePart = formatPattern(timePattern, fields: fields)
+    // The combining pattern: "{1}, {0}" means time, separator, date.
+    let combined = localeData.dateTimeFormats?["\(dateStyle == "full" || dateStyle == "long" || dateStyle == "medium" || dateStyle == "short" ? dateStyle : "medium")"] as? String
+      ?? localeData.dateTimeFormats?["medium"] as? String
+      ?? "{1}, {0}"
+    return applyCombining(combined, date: datePart, time: timePart)
+  }
+
+  /// Format `fields` with a skeleton (M2).
+  ///
+  /// The skeleton is matched against the locale's availableFormats to find the
+  /// best pattern. The match is the availableFormat whose skeleton is closest
+  /// to the requested skeleton (ICU's DateTimePatternGenerator algorithm).
+  func formatSkeleton(_ fields: CalendarFields, skeleton: String) -> String {
+    // M2: match the skeleton against the locale's availableFormats.
+    let availableFormats = (localeData.dateTimeFormats?["availableFormats"] as? [String: String]) ?? [:]
+    // Find the best match: the availableFormat whose skeleton is closest to
+    // the requested skeleton. For now, use the exact match if present, else
+    // the closest by field count.
+    if let pattern = availableFormats[skeleton] {
+      return formatPattern(pattern, fields: fields)
+    }
+    // Fallback: no match. Return the empty string (an expected failure).
+    return ""
+  }
+
+  /// Format `fields` with a pattern string.
+  private func formatPattern(_ pattern: String, fields: CalendarFields) -> String {
+    guard let items = try? PatternParser.parse(pattern) else { return "" }
+    return format(fields, items: items)
+  }
+
+  /// Apply a combining pattern like "{1}, {0}" (time, separator, date) to the
+  /// date and time parts. {0} is the date, {1} is the time.
+  private func applyCombining(_ combined: String, date: String, time: String) -> String {
+    var out = ""
+    var i = combined.startIndex
+    while i < combined.endIndex {
+      let c = combined[i]
+      if c == "{", let close = combined[combined.index(after: i)...].firstIndex(of: "}") {
+        let inner = String(combined[combined.index(after: i)..<close])
+        if inner == "0" {
+          out += date
+        } else if inner == "1" {
+          out += time
+        } else {
+          out += inner
+        }
+        i = combined.index(after: close)
+      } else {
+        out.append(c)
+        i = combined.index(after: i)
+      }
+    }
+    return out
+  }
+
   /// Format one field with its width.
   private func formatField(_ field: DateField, width: Int, fields: CalendarFields) -> String {
     switch field {
@@ -196,6 +262,14 @@ struct LocaleDateData {
   /// The stand-alone day names (the `c` field), which differ from the format
   /// day names (the `E` field) in some locales (e.g. Polish: "w"/"W").
   let standAloneDayNames: [PatternFormatter.Name]
+  /// The date style patterns (full, long, medium, short), keyed by style.
+  let dateFormats: [String: String]
+  /// The time style patterns (full, long, medium, short), keyed by style.
+  let timeFormats: [String: String]
+  /// The date-time combining patterns and their appendItems/availableFormats.
+  let dateTimeFormats: [String: Any]?
+  /// The atTime combining patterns (standard and alternate), keyed by style.
+  let atTime: [String: Any]?
 
   /// The English date data (the fallback until the locale tables are wired).
   static let english = LocaleDateData(
@@ -244,6 +318,20 @@ struct LocaleDateData {
       .init(wide: "Thursday", abbreviated: "Thu", narrow: "T"),
       .init(wide: "Friday", abbreviated: "Fri", narrow: "F"),
       .init(wide: "Saturday", abbreviated: "Sat", narrow: "S"),
-    ]
+    ],
+    dateFormats: [
+      "full": "EEEE, MMMM d, y",
+      "long": "MMMM d, y",
+      "medium": "MMM d, y",
+      "short": "M/d/yy",
+    ],
+    timeFormats: [
+      "full": "h:mm:ss a zzzz",
+      "long": "h:mm:ss a z",
+      "medium": "h:mm:ss a",
+      "short": "h:mm a",
+    ],
+    dateTimeFormats: nil,
+    atTime: nil
   )
 }

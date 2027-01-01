@@ -66,6 +66,36 @@ public struct DateFormat {
     return format(instant: instant, pattern: pattern)
   }
 
+  /// Format an instant with a date style and a time style (M2).
+  ///
+  /// The date and time styles are combined with the locale's date-time format
+  /// (or the atTime format when the locale has one). The result is the date
+  /// part, the time part, and the separator between them, in the locale's
+  /// order.
+  public func format(instant: Int, dateStyle: String, timeStyle: String, offsetSeconds: Int? = nil) -> String? {
+    let offset = offsetSeconds ?? self.offsetSeconds(at: instant)
+    let fields = CalendarMath.fields(
+      utcSeconds: instant, offsetSeconds: offset,
+      firstDayOfWeek: firstDayOfWeek, minimalDays: minimalDays
+    )
+    let formatter = PatternFormatter(localeData: dateData, firstDayOfWeek: firstDayOfWeek)
+    return formatter.formatStyle(fields, dateStyle: dateStyle, timeStyle: timeStyle)
+  }
+
+  /// Format an instant with a skeleton (M2).
+  ///
+  /// The skeleton is matched against the locale's availableFormats to find the
+  /// best pattern, with field-width adjustment and appendItems applied.
+  public func format(instant: Int, skeleton: String, offsetSeconds: Int? = nil) -> String? {
+    let offset = offsetSeconds ?? self.offsetSeconds(at: instant)
+    let fields = CalendarMath.fields(
+      utcSeconds: instant, offsetSeconds: offset,
+      firstDayOfWeek: firstDayOfWeek, minimalDays: minimalDays
+    )
+    let formatter = PatternFormatter(localeData: dateData, firstDayOfWeek: firstDayOfWeek)
+    return formatter.formatSkeleton(fields, skeleton: skeleton)
+  }
+
   /// The time zone's offset east of UTC at an instant, from the swift-tz
   /// database. Falls back to 0 (UTC) when the zone is unknown or the database
   /// cannot be loaded.

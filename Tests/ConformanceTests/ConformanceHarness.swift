@@ -106,17 +106,23 @@ enum ConformanceHarness {
     return parts.joined(separator: "|")
   }
 
-  /// Format a case through the library. At M1 the library formats explicit
-  /// patterns (the `pattern` kind); every other kind is still an expected
-  /// failure (the library has no style/skeleton/interval/relative formatter
-  /// yet). The offset comes from the swift-tz database for the case's zone.
+  /// Format a case through the library. The offset comes from the swift-tz
+  /// database for the case's zone.
   private static func formatWithLibrary(_ c: FixtureCase) -> String {
-    guard c.kind == "pattern", let pattern = c.detail["pattern"] else {
-      // M0/M1: the library formats nothing for styles, skeletons, intervals,
-      // or relative times yet.
+    let fmt = DateFormat(locale: c.locale, timeZone: c.timeZone)
+    switch c.kind {
+    case "pattern":
+      guard let pattern = c.detail["pattern"] else { return "" }
+      return fmt.format(instant: c.instant, pattern: pattern) ?? ""
+    case "dateTimeStyle":
+      guard let dateStyle = c.detail["dateStyle"], let timeStyle = c.detail["timeStyle"] else { return "" }
+      return fmt.format(instant: c.instant, dateStyle: dateStyle, timeStyle: timeStyle) ?? ""
+    case "skeleton":
+      guard let skeleton = c.detail["skeleton"] else { return "" }
+      return fmt.format(instant: c.instant, skeleton: skeleton) ?? ""
+    default:
+      // Intervals and relative times land in M4.
       return ""
     }
-    let fmt = DateFormat(locale: c.locale, timeZone: c.timeZone)
-    return fmt.format(instant: c.instant, pattern: pattern) ?? ""
   }
 }

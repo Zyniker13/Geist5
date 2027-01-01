@@ -139,11 +139,21 @@ enum LocaleDateResolver {
     let standAloneNames = monthNames(from: months, standAlone: true)
     let formatDayNames = dayNames(from: days)
     let standAloneDayNames = dayNames(from: days, standAlone: true)
+    // M2: the date/time style patterns, skeletons, and the atTime combining
+    // patterns.
+    let dateFormats = gregorian["dateFormats"] as? [String: String] ?? [:]
+    let timeFormats = gregorian["timeFormats"] as? [String: String] ?? [:]
+    let dateTimeFormats = gregorian["dateTimeFormats"] as? [String: Any]
+    let atTime = gregorian["dateTimeFormats-atTime"] as? [String: Any]
     return LocaleDateData(
       monthNames: formatMonthNames,
       dayNames: formatDayNames,
       standAloneMonthNames: standAloneNames,
-      standAloneDayNames: standAloneDayNames
+      standAloneDayNames: standAloneDayNames,
+      dateFormats: dateFormats,
+      timeFormats: timeFormats,
+      dateTimeFormats: dateTimeFormats,
+      atTime: atTime
     )
   }
 

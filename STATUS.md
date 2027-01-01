@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M2 (Styles, skeletons, and numbering systems) — starting.
-- **Last done:** M1 complete and the locale-data groundwork landed (`516d7d6`): locale date/week data wired from the generated CLDR tables, swift-tz real zone offsets, weekday `E`/`c` widths corrected to LDML, and the week-of-year algorithm rewritten to ICU's rule. Conformance: 172747/533988 cases pass, expected-failures.txt pruned to 361241. check.sh green; CI run 53068242248 in progress on `516d7d6`.
-- **Next step:** M2 — the full/long/medium/short date and time styles with their combining patterns (`atTime` included), skeleton matching with field-width adjustment and `appendItems`, the `hc` extension and `j`, `J`, and `C`, and digits in every numbering system the locale's data names. Done when every style and skeleton fixture passes for every locale.
+- **Current milestone:** M2 (Styles, skeletons, and numbering systems) — in progress.
+- **Last done:** M2 step 1: date/time styles and skeletons wired. `LocaleDateData` now carries the locale's dateFormats, timeFormats, dateTimeFormats, and atTime patterns from the generated CLDR tables; `PatternFormatter.formatStyle` combines the date and time patterns with the locale's date-time combining pattern; `PatternFormatter.formatSkeleton` matches the skeleton against the locale's availableFormats; the harness calls the new `DateFormat.format(instant:dateStyle:timeStyle:)` and `format(instant:skeleton:)` methods. Conformance: 246677/533988 cases pass (up from 172747), expected-failures.txt pruned to 287311. check.sh green.
+- **Next step:** M2 — skeleton matching with field-width adjustment and appendItems (the current skeleton match is exact-only), the `hc` extension and `j`, `J`, and `C` fields, and digits in every numbering system the locale's data names. Done when every style and skeleton fixture passes for every locale.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer
