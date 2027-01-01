@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 19: the localized GMT short vs long form. The `z` field's localized-GMT fallback now depends on the width: width 1–3 is the short form ("GMT-5", hours unpadded, zero minutes omitted), width 4+ (`zzzz`) is the long form ("GMT-05:00", hours zero-padded, minutes always shown). Arabic "غرينتش-05:00" (long) and "غرينتش-5" (short) now match ICU. Conformance: 479891/533988 cases pass (up from 476111), expected-failures.txt 54097. check.sh green.
-- **Next step:** M3 — the residual failures: the synthesized skeletons ICU's DateTimePatternGenerator produces with no availableFormats match (Um/Us/QH/QHm/yQGy/hmz/Hmz/jmz/hmsz), and the fa/th Persian/Buddhist calendars. Done when every fixture passes.
+- **Last done:** M3 step 20: the time-plus-zone skeleton synthesis. When a skeleton has the zone field (`z`/`v`) and no availableFormats match (`hmz`, `Hmz`, `jmz`, `hmsz`), the matcher synthesizes a pattern: match the availableFormat for the skeleton's non-zone fields and append the zone field at the skeleton's zone width. English "12:00 AM UTC" (`hmz`), "00:00 UTC" (`Hmz`) now match. Conformance: 490973/533988 cases pass (up from 479891), expected-failures.txt 43015. check.sh green.
+- **Next step:** M3 — the residual failures: the remaining synthesized skeletons (Um/Us/QH/QHm/yQGy year/quarter combinations), and the fa/th Persian/Buddhist calendars. Done when every fixture passes.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer

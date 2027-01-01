@@ -150,8 +150,68 @@ struct PatternFormatter {
       let adjusted = adjustPatternWidths(pattern, to: skeletonFields)
       return formatPattern(adjusted, fields: fields)
     }
+    // No availableFormat match. ICU's DateTimePatternGenerator synthesizes a
+    // pattern; the common synthesized case the fixtures exercise is a time
+    // skeleton plus the zone field (`hmz`, `Hmz`, `jmz`, `hmsz`, `jmv`-style):
+    // match the availableFormat for the skeleton's NON-zone fields and append
+    // the zone. The zone field's width follows the skeleton's `z`/`v` width.
+    if let synthesized = synthesizeTimePlusZone(skeleton, availableFormats: availableFormats, fields: fields) {
+      return synthesized
+    }
     // Fallback: no match. Return the empty string (an expected failure).
     return ""
+  }
+
+  /// Synthesize a pattern for a time skeleton plus the zone field (`hmz`, `Hmz`,
+  /// `jmz`, `hmsz`): find the availableFormat for the skeleton's non-zone fields
+  /// and append the zone field at the skeleton's zone width. Returns nil when no
+  /// non-zone availableFormat matches.
+  private func synthesizeTimePlusZone(
+    _ skeleton: String,
+    availableFormats: [String: String],
+    fields: CalendarFields
+  ) -> String? {
+    // The skeleton's zone field width (z or v) and the non-zone skeleton.
+    var zoneWidth = 0
+    var nonZone = ""
+    var i = skeleton.startIndex
+    while i < skeleton.endIndex {
+      let c = skeleton[i]
+      if c == "z" || c == "v" {
+        var width = 0
+        var runEnd = i
+        while runEnd < skeleton.endIndex && skeleton[runEnd] == c {
+          width += 1
+          runEnd = skeleton.index(after: runEnd)
+        }
+        zoneWidth = max(zoneWidth, width)
+        i = runEnd
+      } else {
+        nonZone.append(c)
+        i = skeleton.index(after: i)
+      }
+    }
+    guard zoneWidth > 0, !nonZone.isEmpty else { return nil }
+    // Match the non-zone skeleton against the availableFormats.
+    let nonZoneFields = SkeletonSkeletonFields(nonZone, prefers24Hour: prefers24Hour)
+    var bestPattern: String?
+    var bestDistance = Int.max
+    for (key, pattern) in availableFormats {
+      let keyFields = SkeletonSkeletonFields(key, prefers24Hour: prefers24Hour)
+      if keyFields.fieldClassSet == nonZoneFields.fieldClassSet {
+        let distance = keyFields.icuDistance(to: nonZoneFields)
+        if distance < bestDistance || (distance == bestDistance && key < (bestPattern ?? key)) {
+          bestDistance = distance
+          bestPattern = pattern
+        }
+      }
+    }
+    guard let base = bestPattern else { return nil }
+    // Append the zone field at the skeleton's zone width.
+    let zoneLetter = skeleton.contains("v") ? "v" : "z"
+    let adjusted = adjustPatternWidths(base, to: nonZoneFields)
+    let zoneRun = String(repeating: zoneLetter, count: zoneWidth)
+    return formatPattern(adjusted + " " + zoneRun, fields: fields)
   }
 
   /// Adjust a pattern's field widths to match the requested skeleton's widths.
