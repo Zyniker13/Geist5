@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 18: the `EE` skeleton's format-vs-standalone weekday. The skeleton matcher now records whether the skeleton's day-of-week field is the FORMAT form (`E`, no numeric form) or the stand-alone form (`c`, numeric at widths 1–2); for an `E` skeleton it keeps a matched `ccc` pattern at width ≥ 3 so it stays a name ("Thu") instead of collapsing to the `c` numeric form ("5"). Conformance: 476111/533988 cases pass (up from 473003), expected-failures.txt 57877. check.sh green.
-- **Next step:** M3 — the residual failures: the synthesized skeletons ICU's DateTimePatternGenerator produces with no availableFormats match (Um/Us/QH/QHm/yQGy/hmz/Hmz/jmz), and the fa/th Persian/Buddhist calendars. Done when every fixture passes.
+- **Last done:** M3 step 19: the localized GMT short vs long form. The `z` field's localized-GMT fallback now depends on the width: width 1–3 is the short form ("GMT-5", hours unpadded, zero minutes omitted), width 4+ (`zzzz`) is the long form ("GMT-05:00", hours zero-padded, minutes always shown). Arabic "غرينتش-05:00" (long) and "غرينتش-5" (short) now match ICU. Conformance: 479891/533988 cases pass (up from 476111), expected-failures.txt 54097. check.sh green.
+- **Next step:** M3 — the residual failures: the synthesized skeletons ICU's DateTimePatternGenerator produces with no availableFormats match (Um/Us/QH/QHm/yQGy/hmz/Hmz/jmz/hmsz), and the fa/th Persian/Buddhist calendars. Done when every fixture passes.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer

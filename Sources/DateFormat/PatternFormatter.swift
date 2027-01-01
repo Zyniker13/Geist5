@@ -364,7 +364,7 @@ struct PatternFormatter {
     case .zoneGenericLocation:
       // z: the generic time zone name (M3). Width 1–3 is the generic short,
       // width 4+ the generic long. The metazone/zone name for the instant's DST
-      // type, or the localized GMT.
+      // type, or the localized GMT (short for width 1–3, long for width 4+).
       return formatGenericZone(width: width)
     case .zoneSpecific:
       // v: the specific/exemplar time zone name (M3). Width 1 is the generic
@@ -405,8 +405,9 @@ struct PatternFormatter {
         return name
       }
     }
-    // Fall back to the localized GMT.
-    return localizedGMT()
+    // Fall back to the localized GMT. Width 1–3 is the short localized GMT
+    // ("GMT-5"), width 4+ the long localized GMT ("GMT-05:00").
+    return localizedGMT(long: useLong)
   }
 
   /// The specific/exemplar time zone name (`v`): the metazone generic short
@@ -497,12 +498,15 @@ struct PatternFormatter {
   }
 
   /// The localized GMT offset (the `gmtFormat` with the instant's offset),
-  /// e.g. "GMT-5", "GMT+5:30", "GMT+0".
-  private func localizedGMT() -> String {
+  /// e.g. "GMT-5", "GMT+5:30", "GMT+0". The `long` flag selects the long
+  /// localized GMT (width 4+, "GMT-05:00": zero-padded hours and minutes always
+  /// shown) over the short one (width 1–3, "GMT-5": hours not padded, minutes
+  /// omitted when zero).
+  private func localizedGMT(long: Bool = false) -> String {
     let tzNames = localeData.timeZoneNames
     let gmtFormat = (tzNames?["gmtFormat"] as? String) ?? "GMT{0}"
     let offset = TimeZones.offset(zone: timeZone, at: instant)
-    let offsetString = formatGMTOffset(offset)
+    let offsetString = formatGMTOffset(offset, long: long)
     // The GMT offset digits are localized to the locale's numbering system.
     return localizeDigits(gmtFormat.replacingOccurrences(of: "{0}", with: offsetString))
   }
@@ -511,8 +515,11 @@ struct PatternFormatter {
   /// sign, the hours, and (when non-zero) the minutes. E.g. -5 hours -> "-5",
   /// +5:30 -> "+5:30", 0 -> "+0". The negative sign and the hour/minute separator
   /// come from the locale's hourFormat (e.g. Danish "+HH.mm;-HH.mm" uses "." and
-  /// the Unicode-minus locales use "−"), so they match ICU.
-  private func formatGMTOffset(_ offsetSeconds: Int) -> String {
+  /// the Unicode-minus locales use "−"), so they match ICU. The `long` flag
+  /// (width 4+) zero-pads the hours and always shows the minutes ("GMT-05:00");
+  /// the short form (width 1–3) leaves the hours unpadded and omits zero minutes
+  /// ("GMT-5").
+  private func formatGMTOffset(_ offsetSeconds: Int, long: Bool = false) -> String {
     // The locale's hourFormat is "+HH:mm;−HH:mm" (positive;negative). The negative
     // half's characters before the "HH" placeholder are the sign to print for a
     // negative offset (e.g. "−", " -", "-"); the separator between the hour and
@@ -543,10 +550,19 @@ struct PatternFormatter {
     let absOffset = abs(offsetSeconds)
     let hours = absOffset / 3600
     let minutes = (absOffset % 3600) / 60
-    if minutes == 0 {
-      return "\(sign)\(hours)"
+    // The long form (width 4+) zero-pads the hours and always shows the minutes
+    // ("GMT-05:00"); the short form (width 1–3) leaves the hours unpadded and
+    // omits zero minutes ("GMT-5").
+    if long {
+      let hourString = String(format: "%02d", hours)
+      let minuteString = String(format: "%02d", minutes)
+      return "\(sign)\(hourString)\(separator)\(minuteString)"
     }
-    return "\(sign)\(hours)\(separator)\(String(format: "%02d", minutes))"
+    let hourString = "\(hours)"
+    if minutes == 0 {
+      return "\(sign)\(hourString)"
+    }
+    return "\(sign)\(hourString)\(separator)\(String(format: "%02d", minutes))"
   }
 
   /// Format a year with its width.
