@@ -252,8 +252,8 @@ struct PatternFormatter {
       // G: the era name. Width 1–3: abbreviated; 4: wide; 5: narrow. The
       // locale's era names from the CLDR data.
       return formatEra(fields.era, width: width)
-    case .year:
-      // y: the year. Width 1: at least 2 digits (no padding beyond); 2: the
+    case .year, .yearSkeleton:
+      // y/U: the year. Width 1: at least 2 digits (no padding beyond); 2: the
       // abbreviated year (last 2 digits); 3–4: the full year padded to 4;
       // 5+: the cyclic year (handled by the formatter's cyclic flag, M2).
       return localizeDigits(formatYear(fields.year, width: width))
@@ -497,6 +497,8 @@ struct PatternFormatter {
         return "month"
       case .hour12, .hour12Skeleton:
         return "hour12"
+      case .year, .yearSkeleton:
+        return "y"
       default:
         return field.rawValue
       }

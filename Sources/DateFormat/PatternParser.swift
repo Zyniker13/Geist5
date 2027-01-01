@@ -21,6 +21,10 @@ enum DateField: String, CaseIterable {
   case era = "G"
   case year = "y"
   case yearOfWeekBased = "u" // the "year" in week-based years (ISO-like)
+  // The "U" skeleton field is the year (ICU's DateTimePatternGenerator uses "U"
+  // for the year in skeletons, like "j" for the hour12); it maps to the same
+  // field class as "y".
+  case yearSkeleton = "U"
   // The ROADMAP names "extended and cyclic years where Gregorian defines
   // them"; the cyclic year is "y" with the cyclic-width, handled by the
   // formatter. The abbreviate year is "y" width 2.
@@ -66,9 +70,9 @@ extension DateField {
   /// localized.
   var isNumeric: Bool {
     switch self {
-    case .year, .yearOfWeekBased, .weekOfYear, .weekOfMonth, .dayOfYear,
-         .dayOfMonth, .hour12, .hour12Skeleton, .hour24, .hour11, .hour24one,
-         .minute, .second, .fractionalSecond:
+    case .year, .yearOfWeekBased, .yearSkeleton, .weekOfYear, .weekOfMonth,
+         .dayOfYear, .dayOfMonth, .hour12, .hour12Skeleton, .hour24, .hour11,
+         .hour24one, .minute, .second, .fractionalSecond:
       return true
     case .era, .month, .standAloneMonth, .dayOfWeek, .dayOfWeekStandalone,
          .quarter, .dayPeriod, .dayPeriodStandAlone, .flexibleDayPeriod,
