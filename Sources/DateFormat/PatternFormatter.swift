@@ -117,8 +117,17 @@ struct PatternFormatter {
   /// to the requested skeleton's width.
   func formatSkeleton(_ fields: CalendarFields, skeleton: String) -> String {
     let availableFormats = (localeData.dateTimeFormats?["availableFormats"] as? [String: String]) ?? [:]
-    // Exact match first.
+    // Exact match first. ICU's adjustFieldTypes bumps the format day-of-week
+    // (`E`) field's width to at least 3 even on an exact match ("E" widths 1–3
+    // are equivalent), so a skeleton like the Norwegian "E" that matches the
+    // "cccccc" availableFormat formats at width 3 (the abbreviated name), not
+    // width 6. The stand-alone `c` field has no such bump (its widths 1–2 are
+    // the numeric form).
     if let pattern = availableFormats[skeleton] {
+      if (skeleton == "E" || skeleton == "EE") && pattern.first == "c" {
+        // Bump the day-of-week field to width 3, keeping the pattern's letter.
+        return formatPattern(String(repeating: pattern.first!, count: 3), fields: fields)
+      }
       return formatPattern(pattern, fields: fields)
     }
     // Field-set match: find the availableFormat whose field CLASSES (ignoring
