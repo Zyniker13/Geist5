@@ -689,12 +689,15 @@ struct PatternFormatter {
   /// width). Returns "" when the locale has no rule set.
   private func formatFlexibleDayPeriod(hour: Int, width: Int) -> String {
     let rules = GeneratedSupplemental.dayPeriodRules
-    // The locale's rule set, falling back to the base language then English.
+    // The locale's rule set. The 'root' locale and locales with no rule set fall
+    // back to the am/pm day period (the `a` field), not to English.
     let base = String(locale.split(separator: "-").first ?? "")
-    let ruleSet = (rules[locale] as? [String: Any])
-      ?? (rules[base] as? [String: Any])
-      ?? (rules["en"] as? [String: Any])
-    guard let ruleSet = ruleSet else { return "" }
+    let ruleSet = (rules[locale] as? [String: Any]) ?? (rules[base] as? [String: Any])
+    guard let ruleSet = ruleSet, !ruleSet.isEmpty else {
+      // No rule set: the am/pm day period (hour < 12 = am, else pm).
+      let dayPeriod = hour < 12 ? 0 : 1
+      return formatDayPeriod(dayPeriod, width: width)
+    }
     // Find the period whose range contains the hour. The `_from`/`_before`
     // ranges take precedence over the `_at` instants (a `_from` range that
     // covers the hour wins over an `_at` point at the same time, e.g. English
@@ -725,10 +728,20 @@ struct PatternFormatter {
       }
     }
     guard let period = selected else { return "" }
-    // The period's name from the locale's day-period names (format context, wide).
+    // The period's name from the locale's day-period names. The `B` field uses
+    // the abbreviated form (width 1–3), the wide form (width 4), or the narrow
+    // form (width 5), like the am/pm field.
     let dayPeriods = localeData.dayPeriodsRaw?["format"] as? [String: Any]
-    let wide = dayPeriods?["wide"] as? [String: String]
-    return wide?[period] ?? ""
+    let section: [String: String]?
+    switch width {
+    case 5:
+      section = dayPeriods?["narrow"] as? [String: String]
+    case 4:
+      section = dayPeriods?["wide"] as? [String: String]
+    default:
+      section = dayPeriods?["abbreviated"] as? [String: String]
+    }
+    return section?[period] ?? ""
   }
 
   /// Format a quarter with its width. Width 1–2: the number (padded); 3: the
