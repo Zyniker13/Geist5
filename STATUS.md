@@ -1,7 +1,7 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 9: the GMT offset hour/minute separator is now locale-specific. `formatGMTOffset` reads the separator between the hour and minute placeholders from the locale's `hourFormat` positive half, so Danish/Finnish/Indonesian "GMT+5.30"/"UTC+5.30" (dot) match ICU instead of "GMT+5:30". Conformance: 398563/533988 cases pass (up from 398527), expected-failures.txt 135425. check.sh green.
+- **Last done:** M3 step 10: the root locale's full date data. Vendored the root's `timeZoneNames.json` (hourFormat, gmtFormat, regionFormat, the Etc/UTC "UTC" short name, and the zone exemplar cities) and rewrote the root's `ca-gregorian.json` with the CLDR-resolved month/day/quarter/day-period names (placeholder M01–M12 months, Sun–Sat days, Q1–Q4 quarters, AM/PM day periods at every width, BCE/CE eras). The root now reads from the generated tables like any locale (the dedicated `LocaleDateData.root` fallback is gone). Conformance: 403123/533988 cases pass (up from 398563), expected-failures.txt 130865. check.sh green.
 - **Next step:** M3 — the remaining time zone forms: the `O`/`Z`/`V`/ISO 8601 zone fields, the `z` field's historical metazone coverage edge cases (out-of-range instants fall back to GMT in ICU), and the Asia/Kolkata → Asia/Calcutta metazone alias. Done when every time zone fixture passes.
 - **Blocked on:** nothing.
 

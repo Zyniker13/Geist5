@@ -8,15 +8,12 @@
 enum LocaleDateResolver {
   /// The month/day/era names for a locale, or the English fallback.
   static func dateData(for locale: String) -> LocaleDateData {
-    // The 'root' locale is not a real locale; ICU synthesizes it with
-    // placeholder month names ("M01"–"M12") and abbreviated forms at the wide
-    // widths. Give it a dedicated fallback matching that behavior.
-    if locale == "root" {
-      return LocaleDateData.root
-    }
     // M2: read the locale's months and days from the generated tables. The
     // batch tables are keyed by locale; look up the locale (falling back to
-    // the base language, then English).
+    // the base language, then English). The 'root' locale now has vendored
+    // ca-gregorian.json and timeZoneNames.json (placeholder month names and
+    // the Etc/UTC "UTC" short name), so it reads from the tables like any
+    // other locale.
     if let entry = localeEntry(locale) {
       return localeDateData(from: entry)
     }

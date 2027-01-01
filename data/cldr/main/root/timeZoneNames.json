@@ -1,0 +1,265 @@
+{
+ "main": {
+  "root": {
+   "dates": {
+    "timeZoneNames": {
+     "hourFormat": "+HH:mm;-HH:mm",
+     "gmtFormat": "GMT{0}",
+     "gmtUnknownFormat": "GMT+?",
+     "regionFormat": "{0}",
+     "fallbackFormat": "{1} ({0})",
+     "gmtFormat-alt-utc": "UTC{0}",
+     "zone": {
+      "Etc": {
+       "UTC": {
+        "short": {
+         "standard": "UTC"
+        }
+       }
+      },
+      "Europe": {
+       "Tirane": {
+        "exemplarCity": "Tirana"
+       },
+       "Busingen": {
+        "exemplarCity": "Büsingen"
+       },
+       "Chisinau": {
+        "exemplarCity": "Chișinău"
+       },
+       "Kiev": {
+        "exemplarCity": "Kyiv"
+       }
+      },
+      "Antarctica": {
+       "Syowa": {
+        "exemplarCity": "Showa"
+       },
+       "DumontDUrville": {
+        "exemplarCity": "Dumont-d’Urville"
+       }
+      },
+      "America/Argentina/Rio_Gallegos": {
+       "exemplarCity": "Río Gallegos"
+      },
+      "America/Argentina/Tucuman": {
+       "exemplarCity": "Tucumán"
+      },
+      "America": {
+       "Cordoba": {
+        "exemplarCity": "Córdoba"
+       },
+       "St_Barthelemy": {
+        "exemplarCity": "St. Barthélemy"
+       },
+       "Eirunepe": {
+        "exemplarCity": "Eirunepé"
+       },
+       "Cuiaba": {
+        "exemplarCity": "Cuiabá"
+       },
+       "Santarem": {
+        "exemplarCity": "Santarém"
+       },
+       "Belem": {
+        "exemplarCity": "Belém"
+       },
+       "Araguaina": {
+        "exemplarCity": "Araguaína"
+       },
+       "Sao_Paulo": {
+        "exemplarCity": "São Paulo"
+       },
+       "Maceio": {
+        "exemplarCity": "Maceió"
+       },
+       "Noronha": {
+        "exemplarCity": "Fernando de Noronha"
+       },
+       "Coral_Harbour": {
+        "exemplarCity": "Atikokan"
+       },
+       "St_Johns": {
+        "exemplarCity": "St. John’s"
+       },
+       "Bogota": {
+        "exemplarCity": "Bogotá"
+       },
+       "Curacao": {
+        "exemplarCity": "Curaçao"
+       },
+       "Godthab": {
+        "exemplarCity": "Nuuk"
+       },
+       "Scoresbysund": {
+        "exemplarCity": "Ittoqqortoormiit"
+       },
+       "St_Kitts": {
+        "exemplarCity": "St. Kitts"
+       },
+       "St_Lucia": {
+        "exemplarCity": "St. Lucia"
+       },
+       "Ciudad_Juarez": {
+        "exemplarCity": "Ciudad Juárez"
+       },
+       "Mazatlan": {
+        "exemplarCity": "Mazatlán"
+       },
+       "Bahia_Banderas": {
+        "exemplarCity": "Bahía de Banderas"
+       },
+       "Mexico_City": {
+        "exemplarCity": "Ciudad de México"
+       },
+       "Merida": {
+        "exemplarCity": "Mérida"
+       },
+       "Cancun": {
+        "exemplarCity": "Cancún"
+       },
+       "Miquelon": {
+        "exemplarCity": "Saint-Pierre"
+       },
+       "Asuncion": {
+        "exemplarCity": "Asunción"
+       },
+       "Lower_Princes": {
+        "exemplarCity": "Lower Prince’s Quarter"
+       },
+       "St_Vincent": {
+        "exemplarCity": "St. Vincent"
+       },
+       "St_Thomas": {
+        "exemplarCity": "St. Thomas"
+       }
+      },
+      "Asia": {
+       "Urumqi": {
+        "exemplarCity": "Ürümqi"
+       },
+       "Calcutta": {
+        "exemplarCity": "Kolkata"
+       },
+       "Rangoon": {
+        "exemplarCity": "Yangon"
+       },
+       "Hovd": {
+        "exemplarCity": "Khovd"
+       },
+       "Macau": {
+        "exemplarCity": "Macao"
+       },
+       "Katmandu": {
+        "exemplarCity": "Kathmandu"
+       },
+       "Saigon": {
+        "exemplarCity": "Ho Chi Minh"
+       }
+      },
+      "Pacific": {
+       "Galapagos": {
+        "exemplarCity": "Galápagos"
+       },
+       "Truk": {
+        "exemplarCity": "Chuuk"
+       },
+       "Ponape": {
+        "exemplarCity": "Pohnpei"
+       },
+       "Enderbury": {
+        "exemplarCity": "Canton"
+       },
+       "Noumea": {
+        "exemplarCity": "Nouméa"
+       },
+       "Wallis": {
+        "exemplarCity": "Wallis &amp; Futuna"
+       }
+      },
+      "Africa": {
+       "El_Aaiun": {
+        "exemplarCity": "El Aaiún"
+       },
+       "Asmera": {
+        "exemplarCity": "Asmara"
+       },
+       "Sao_Tome": {
+        "exemplarCity": "São Tomé"
+       },
+       "Ndjamena": {
+        "exemplarCity": "N’Djamena"
+       },
+       "Lome": {
+        "exemplarCity": "Lomé"
+       }
+      },
+      "Atlantic": {
+       "Canary": {
+        "exemplarCity": "Canarias"
+       },
+       "Faeroe": {
+        "exemplarCity": "Faroe"
+       },
+       "St_Helena": {
+        "exemplarCity": "St. Helena"
+       }
+      },
+      "Indian": {
+       "Comoro": {
+        "exemplarCity": "Comores"
+       },
+       "Reunion": {
+        "exemplarCity": "Réunion"
+       },
+       "Mahe": {
+        "exemplarCity": "Mahé"
+       }
+      },
+      "America/North_Dakota/Beulah": {
+       "exemplarCity": "Beulah, North Dakota"
+      },
+      "America/North_Dakota/New_Salem": {
+       "exemplarCity": "New Salem, North Dakota"
+      },
+      "America/North_Dakota/Center": {
+       "exemplarCity": "Center, North Dakota"
+      },
+      "America/Indiana/Vincennes": {
+       "exemplarCity": "Vincennes, Indiana"
+      },
+      "America/Indiana/Petersburg": {
+       "exemplarCity": "Petersburg, Indiana"
+      },
+      "America/Indiana/Tell_City": {
+       "exemplarCity": "Tell City, Indiana"
+      },
+      "America/Indiana/Knox": {
+       "exemplarCity": "Knox, Indiana"
+      },
+      "America/Indiana/Winamac": {
+       "exemplarCity": "Winamac, Indiana"
+      },
+      "America/Indiana/Marengo": {
+       "exemplarCity": "Marengo, Indiana"
+      },
+      "America/Indiana/Vevay": {
+       "exemplarCity": "Vevay, Indiana"
+      },
+      "America/Kentucky/Monticello": {
+       "exemplarCity": "Monticello, Kentucky"
+      }
+     },
+     "metazone": {
+      "British": {
+       "long": {}
+      },
+      "Irish": {
+       "long": {}
+      }
+     }
+    }
+   }
+  }
+ }
+}
