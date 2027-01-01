@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M2 (Styles, skeletons, and numbering systems) — in progress.
-- **Last done:** M2 step 7: the date-time combining pattern now uses the locale's atTime format ("{1} 'at' {0}" for the full/long date styles, "{1}, {0}" for medium/short) and unquotes the quoted literals in it. The dateTimeStyle fixtures still fail because their time patterns carry the `z` time-zone field, which lands in M3. Conformance: 365187/533988 cases pass, expected-failures.txt 168801. check.sh green.
-- **Next step:** M2 — the `hc` extension and `j`, `J`, and `C` fields, and digits in every numbering system the locale's data names; then M3 (time zone names) to unblock the dateTimeStyle and time-zone skeletons. Done when every style and skeleton fixture passes for every locale.
+- **Current milestone:** M3 (Time zone names) — in progress (started from M2).
+- **Last done:** M3 step 1: the `z` (generic) and `v` (specific/exemplar) time zone fields wired. `PatternFormatter` now carries the time zone name and instant; `formatGenericZone` gives the metazone short name for the instant's DST type (EST/EDT), the zone's own short name (UTC), or the localized GMT (GMT-5, GMT+5:30); `formatSpecificZone` gives the metazone generic short (ET), the zone's long generic, or the localized GMT. `TimeZones` resolves the zone's metazone from the CLDR metaZones data and the offset/DST from swift-tz. The dateTimeStyle fixtures still fail because their time patterns need the full zone fallback chain. Conformance: 371254/533988 cases pass (up from 365187), expected-failures.txt pruned to 162734. check.sh green.
+- **Next step:** M3 — the full time zone fallback chain: the exemplar city/country with the region format for `v` (Europe/Berlin → "Germany Time"), the metazone by date with historical bounds, and the remaining `O`/`Z`/`V`/ISO 8601 forms. Done when every time zone fixture passes.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer

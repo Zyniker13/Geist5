@@ -16,6 +16,12 @@ struct PatternFormatter {
   /// The locale's first day of the week (0 = Sunday … 6 = Saturday), used by
   /// the standalone day-of-week number forms (`c`, `cc`).
   let firstDayOfWeek: Int
+  /// The time zone name (e.g. "America/New_York"), used by the time zone
+  /// fields (`z`, `v`). M3.
+  let timeZone: String
+  /// The UTC instant (seconds since 1970), used by the time zone fields to
+  /// look up the offset and DST. M3.
+  let instant: Int
 
   /// Format `fields` with the parsed `items`, returning the formatted string.
   func format(_ fields: CalendarFields, items: [PatternItem]) -> String {
@@ -253,12 +259,117 @@ struct PatternFormatter {
     case .flexibleDayPeriod:
       // B: flexible day period (midnight, noon, …). M1: numeric-ish fallback.
       return ""
-    case .zoneGenericLocation, .zoneSpecific, .localizedGMTOffset,
-         .localizedGMTOffsetInline, .zoneExemplarLocation,
+    case .zoneGenericLocation:
+      // z: the generic time zone name (M3). The metazone short name for the
+      // instant's DST type, the zone's own short name, or the localized GMT.
+      return formatGenericZone()
+    case .zoneSpecific:
+      // v: the specific/exemplar time zone name (M3). The zone's long generic
+      // name, the exemplar city with the region format, or the localized GMT.
+      return formatSpecificZone()
+    case .localizedGMTOffset, .localizedGMTOffsetInline, .zoneExemplarLocation,
          .iso8601Basic, .iso8601Extended:
-      // Time zone formats land in M3; M1 emits a placeholder.
+      // Other time zone formats land in later milestones; emit a placeholder.
       return ""
     }
+  }
+
+  /// The generic time zone name (`z`): the metazone short name for the
+  /// instant's DST type, the zone's own short name, or the localized GMT.
+  private func formatGenericZone() -> String {
+    let tzNames = localeData.timeZoneNames
+    let metazoneTable = tzNames?["metazone"] as? [String: Any]
+    // The zone's metazone (from the metaZones data).
+    if let metazoneName = TimeZones.metazone(for: timeZone),
+      let metazone = metazoneTable?[metazoneName] as? [String: Any],
+      let short = metazone["short"] as? [String: Any]
+    {
+      let isDST = TimeZones.isDST(zone: timeZone, at: instant)
+      let key = isDST ? "daylight" : "standard"
+      if let name = short[key] as? String {
+        return name
+      }
+    }
+    // The zone's own short name (like Etc/UTC).
+    if let zoneEntry = lookupZone(tzNames),
+      let short = zoneEntry["short"] as? [String: Any],
+      let name = short["standard"] as? String
+    {
+      return name
+    }
+    // Fall back to the localized GMT.
+    return localizedGMT()
+  }
+
+  /// The specific/exemplar time zone name (`v`): the metazone generic short
+  /// name, the zone's long generic name, the exemplar city with the region
+  /// format, or the localized GMT.
+  private func formatSpecificZone() -> String {
+    let tzNames = localeData.timeZoneNames
+    let metazoneTable = tzNames?["metazone"] as? [String: Any]
+    // The metazone's generic short name (e.g. "ET" for America_Eastern).
+    if let metazoneName = TimeZones.metazone(for: timeZone),
+      let metazone = metazoneTable?[metazoneName] as? [String: Any],
+      let short = metazone["short"] as? [String: Any],
+      let generic = short["generic"] as? String
+    {
+      return generic
+    }
+    // The zone's long generic name.
+    if let zoneEntry = lookupZone(tzNames),
+      let long = zoneEntry["long"] as? [String: Any],
+      let generic = long["generic"] as? String
+    {
+      return generic
+    }
+    // The metazone's long generic name.
+    if let metazoneName = TimeZones.metazone(for: timeZone),
+      let metazone = metazoneTable?[metazoneName] as? [String: Any],
+      let long = metazone["long"] as? [String: Any],
+      let generic = long["generic"] as? String
+    {
+      return generic
+    }
+    // Fall back to the localized GMT.
+    return localizedGMT()
+  }
+
+  /// Look up the zone's entry in the locale's timeZoneNames zone table. The
+  /// zone table is nested by continent (e.g. zone.America["New_York"]).
+  private func lookupZone(_ tzNames: [String: Any]?) -> [String: Any]? {
+    guard let zone = tzNames?["zone"] as? [String: Any] else { return nil }
+    let parts = timeZone.split(separator: "/")
+    guard parts.count == 2 else { return zone[String(timeZone)] as? [String: Any] }
+    let continent = String(parts[0])
+    let city = String(parts[1])
+    if let continentEntry = zone[continent] as? [String: Any] {
+      return continentEntry[city] as? [String: Any]
+    }
+    return nil
+  }
+
+  /// The localized GMT offset (the `gmtFormat` with the instant's offset),
+  /// e.g. "GMT-5", "GMT+5:30", "GMT+0".
+  private func localizedGMT() -> String {
+    let tzNames = localeData.timeZoneNames
+    let gmtFormat = (tzNames?["gmtFormat"] as? String) ?? "GMT{0}"
+    let offset = TimeZones.offset(zone: timeZone, at: instant)
+    let offsetString = formatGMTOffset(offset)
+    return gmtFormat.replacingOccurrences(of: "{0}", with: offsetString)
+  }
+
+  /// Format a UTC offset in seconds as the localized GMT offset suffix: the
+  /// sign, the hours, and (when non-zero) the minutes. E.g. -5 hours -> "-5",
+  /// +5:30 -> "+5:30", 0 -> "+0".
+  private func formatGMTOffset(_ offsetSeconds: Int) -> String {
+    let sign = offsetSeconds < 0 ? "-" : "+"
+    let absOffset = abs(offsetSeconds)
+    let hours = absOffset / 3600
+    let minutes = (absOffset % 3600) / 60
+    if minutes == 0 {
+      return "\(sign)\(hours)"
+    }
+    return "\(sign)\(hours):\(String(format: "%02d", minutes))"
   }
 
   /// Format a year with its width.
@@ -502,6 +613,9 @@ struct LocaleDateData {
   let dayPeriodNames: (am: PatternFormatter.Name, pm: PatternFormatter.Name)
   /// The era names (AD/BC), wide, abbreviated, and narrow.
   let eraNames: (ad: PatternFormatter.Name, bc: PatternFormatter.Name)
+  /// The locale's time zone names (zone, metazone, gmtFormat), read from the
+  /// generated CLDR tables. Used by the `z` and `v` fields (M3).
+  let timeZoneNames: [String: Any]?
   /// The date style patterns (full, long, medium, short), keyed by style.
   let dateFormats: [String: String]
   /// The time style patterns (full, long, medium, short), keyed by style.
@@ -579,6 +693,7 @@ struct LocaleDateData {
       ad: .init(wide: "Anno Domini", abbreviated: "AD", narrow: "A"),
       bc: .init(wide: "Before Christ", abbreviated: "BC", narrow: "B")
     ),
+    timeZoneNames: nil,
     dateFormats: [
       "full": "EEEE, MMMM d, y",
       "long": "MMMM d, y",
@@ -666,6 +781,7 @@ struct LocaleDateData {
       ad: .init(wide: "Anno Domini", abbreviated: "AD", narrow: "A"),
       bc: .init(wide: "Before Christ", abbreviated: "BC", narrow: "B")
     ),
+    timeZoneNames: nil,
     dateFormats: [
       "full": "EEEE, MMMM d, y",
       "long": "MMMM d, y",
