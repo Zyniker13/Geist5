@@ -130,8 +130,19 @@ EXPLICIT_PATTERNS = [
 
 
 def icu_calendar(locale, tz_id, instant):
-    """A GregorianCalendar for the locale and zone, set to the instant."""
-    cal = icu.GregorianCalendar(icu.Locale(locale))
+    """A GregorianCalendar for the locale and zone, set to the instant.
+
+    The library implements only the proleptic Gregorian calendar (ROADMAP:
+    "the proleptic Gregorian calendar in 0.1.0... Other calendars come after
+    0.1.0"). ICU resolves `fa` to the Persian and `th` to the Buddhist default
+    calendar, so the fixtures for those locales would test calendars the library
+    does not implement. Force `ca=gregory` on those two locales' calendars so
+    every fixture exercises the Gregorian calendar the library targets. Other
+    locales keep the plain locale (the extension flips `root`'s `j` hour cycle
+    and weekday numbering for no reason).
+    """
+    cal_locale = icu.Locale(f"{locale}-u-ca-gregory") if locale in ("fa", "th") else icu.Locale(locale)
+    cal = icu.GregorianCalendar(cal_locale)
     cal.setTimeZone(icu.TimeZone.createTimeZone(tz_id))
     cal.setTime(float(instant))
     return cal
@@ -153,7 +164,15 @@ def main():
     }
 
     for locale in LOCALES:
-        loc = icu.Locale(locale)
+        # ICU resolves some locales to a non-Gregorian default calendar (`fa` to
+        # the Persian, `th` to the Buddhist), so the fixtures would test
+        # calendars the library does not implement (ROADMAP: "the proleptic
+        # Gregorian calendar in 0.1.0"). Force ca=gregory on those locales'
+        # formatters. Other locales (including `root`) are unaffected by the
+        # extension, so they keep the plain locale — applying it to `root`
+        # flips its `j` hour cycle and weekday numbering for no reason.
+        needs_gregory = locale in ("fa", "th")
+        greg_loc = icu.Locale(f"{locale}-u-ca-gregory") if needs_gregory else icu.Locale(locale)
         for tz_id in TIME_ZONES:
             for instant in INSTANTS:
                 cal = icu_calendar(locale, tz_id, instant)
@@ -163,7 +182,7 @@ def main():
                         ds_const = getattr(icu.DateFormat, ds.upper())
                         ts_const = getattr(icu.DateFormat, ts.upper())
                         try:
-                            fmt = icu.DateFormat.createDateTimeInstance(ds_const, ts_const, loc)
+                            fmt = icu.DateFormat.createDateTimeInstance(ds_const, ts_const, greg_loc)
                             expected = fmt.format(cal)
                         except Exception:
                             continue
@@ -179,9 +198,9 @@ def main():
                 # Skeletons.
                 for sk in SKELETONS:
                     try:
-                        gen = icu.DateTimePatternGenerator.createInstance(loc)
+                        gen = icu.DateTimePatternGenerator.createInstance(greg_loc)
                         pattern = gen.getBestPattern(sk)
-                        sdf = icu.SimpleDateFormat(pattern, loc)
+                        sdf = icu.SimpleDateFormat(pattern, greg_loc)
                         expected = sdf.format(cal)
                     except Exception:
                         continue
@@ -199,7 +218,7 @@ def main():
                 # pass.
                 for pat in EXPLICIT_PATTERNS:
                     try:
-                        sdf = icu.SimpleDateFormat(pat, loc)
+                        sdf = icu.SimpleDateFormat(pat, greg_loc)
                         expected = sdf.format(cal)
                     except Exception:
                         continue
