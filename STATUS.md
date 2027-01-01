@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 16: the skeleton matcher's distance now mirrors ICU's DateTimePatternGenerator width weights. A numeric-width field (month/day/year/quarter/hour/minute/second/week, width 1–2) encodes as `NUMERIC + width`, so two numeric widths are close; a name width (abbreviated/wide/narrow, or the day-of-week/era/day-period names) encodes as a large negative weight, far from the numeric range. This is why "MMd" (numeric month) now matches the availableFormat "Md" ("M/d", slash) instead of "MMMd" ("MMM d", space). Conformance: 465379/533988 cases pass (up from 463225), expected-failures.txt 68609. check.sh green.
-- **Next step:** M3 — the residual failures: the synthesized skeletons ICU's DateTimePatternGenerator produces with no availableFormats match (Um/Us/QH/QHm/yQGy/hmz/Hmz/jmz), the `EE` skeleton's format-vs-standalone weekday, and the `jm` narrow no-break space. Done when every fixture passes.
+- **Last done:** M3 step 17: the `j` skeleton hour cycle is locale-aware. The `j` field (and the `jm`/`jms`/`jmv`/`jmz` skeletons) is the hour in the locale's preferred cycle: a 24-hour-preference locale (its time format uses "H") matches the `H` (hour24) availableFormats and formats "00:00"; a 12-hour locale matches the `h` (hour12) ones and formats "12:00 AM". The root locale synthesizes its cycle from English (12-hour). Conformance: 473003/533988 cases pass (up from 465379), expected-failures.txt 60985. check.sh green.
+- **Next step:** M3 — the residual failures: the synthesized skeletons ICU's DateTimePatternGenerator produces with no availableFormats match (Um/Us/QH/QHm/yQGy/hmz/Hmz/jmz), the `EE` skeleton's format-vs-standalone weekday, and the fa/th Persian/Buddhist calendars. Done when every fixture passes.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer

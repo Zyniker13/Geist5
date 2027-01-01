@@ -26,6 +26,18 @@ struct PatternFormatter {
   /// look up the offset and DST. M3.
   let instant: Int
 
+  /// Whether the locale prefers the 24-hour cycle, derived from its time format
+  /// (a time format whose hour is "H" rather than "h ... a"). The `j` skeleton
+  /// field and the `jm`/`jms`/`jmv`/`jmz` skeletons use this. The root locale
+  /// synthesizes its hour cycle from English (12-hour) rather than its own
+  /// 24-hour time format, so it is treated as 12-hour.
+  var prefers24Hour: Bool {
+    if locale == "root" { return false }
+    let medium = localeData.timeFormats["medium"] ?? localeData.timeFormats["full"] ?? "h:mm:ss a"
+    // A 24-hour time format uses "H" for the hour and has no "a"/"b" day period.
+    return medium.contains("H") && !medium.contains("a")
+  }
+
   /// Format `fields` with the parsed `items`, returning the formatted string.
   func format(_ fields: CalendarFields, items: [PatternItem]) -> String {
     var out = ""
@@ -115,12 +127,12 @@ struct PatternFormatter {
     // field as equivalent (E/c day of week, M/L month, h/j hour12). Ties are
     // broken by the lexicographically smallest availableFormat key, so the
     // match is deterministic across runs (dictionary order is not).
-    let skeletonFields = SkeletonSkeletonFields(skeleton)
+    let skeletonFields = SkeletonSkeletonFields(skeleton, prefers24Hour: prefers24Hour)
     var bestKey: String?
     var bestPattern: String?
     var bestDistance = Int.max
     for (key, pattern) in availableFormats {
-      let keyFields = SkeletonSkeletonFields(key)
+      let keyFields = SkeletonSkeletonFields(key, prefers24Hour: prefers24Hour)
       if keyFields.fieldClassSet == skeletonFields.fieldClassSet {
         // Same field classes. Compute the ICU distance (the sum of the width
         // weight differences) and prefer the closest; break ties by the
@@ -298,8 +310,17 @@ struct PatternFormatter {
         return localizeDigits(formatted)
       }
       return formatted
-    case .hour12, .hour12Skeleton:
-      // h/j: 1–12. Width 1: at least 1 digit; width 2+: padded to 2.
+    case .hour12:
+      // h: 1–12. Width 1: at least 1 digit; width 2+: padded to 2.
+      let h = fields.hour % 12 == 0 ? 12 : fields.hour % 12
+      return localizeDigits(pad(h, width: max(width, 1), min: width >= 2 ? 2 : 1))
+    case .hour12Skeleton:
+      // j: the hour in the locale's preferred cycle. A 24-hour-preference locale
+      // (its time format uses "H") formats "j" as the 24-hour hour; a 12-hour
+      // locale formats it as the 12-hour hour with the day period.
+      if prefers24Hour {
+        return localizeDigits(pad(fields.hour, width: max(width, 1), min: width >= 2 ? 2 : 1))
+      }
       let h = fields.hour % 12 == 0 ? 12 : fields.hour % 12
       return localizeDigits(pad(h, width: max(width, 1), min: width >= 2 ? 2 : 1))
     case .hour24:
@@ -542,8 +563,12 @@ struct PatternFormatter {
     let fieldSet: Set<DateField>
     /// The width of each field letter.
     let widths: [DateField: Int]
+    /// Whether the locale prefers the 24-hour cycle (its time format uses "H").
+    /// The `j` skeleton field maps to the hour24 class for such a locale.
+    var prefers24Hour: Bool = false
 
-    init(_ skeleton: String) {
+    init(_ skeleton: String, prefers24Hour: Bool = false) {
+      self.prefers24Hour = prefers24Hour
       var fields = Set<DateField>()
       var widths: [DateField: Int] = [:]
       var i = skeleton.startIndex
@@ -587,6 +612,17 @@ struct PatternFormatter {
       }
     }
 
+    /// The field class for the skeleton matcher, given the locale's hour
+    /// preference. The `j` skeleton field is the hour in the locale's preferred
+    /// cycle: a 24-hour locale matches the `H` (hour24) availableFormats, a
+    /// 12-hour locale matches the `h` (hour12) ones.
+    static func fieldClass(_ field: DateField, prefers24Hour: Bool) -> String {
+      if field == .hour12Skeleton {
+        return prefers24Hour ? "H" : "hour12"
+      }
+      return fieldClass(field)
+    }
+
     /// The field classes whose output is a NAME (day of week, month, era, day
     /// period). A name field takes the skeleton's width outright in the width
     /// adjustment; the other (numeric and quarter) classes take the max of the
@@ -596,9 +632,10 @@ struct PatternFormatter {
     static let nameClasses: Set<String> = ["dayOfWeek", "month", "G", "a", "b", "B"]
 
     /// The set of field CLASSES present (order-independent), for the
-    /// field-set comparison.
+    /// field-set comparison. The `j` skeleton field maps to the hour24 class for
+    /// a 24-hour-preference locale and the hour12 class otherwise.
     var fieldClassSet: Set<String> {
-      Set(fieldSet.map { SkeletonSkeletonFields.fieldClass($0) })
+      Set(fieldSet.map { SkeletonSkeletonFields.fieldClass($0, prefers24Hour: prefers24Hour) })
     }
 
     /// The width of each field CLASS (the maximum width among the fields in
@@ -606,7 +643,7 @@ struct PatternFormatter {
     var classWidths: [String: Int] {
       var result: [String: Int] = [:]
       for (field, width) in widths {
-        let cls = SkeletonSkeletonFields.fieldClass(field)
+        let cls = SkeletonSkeletonFields.fieldClass(field, prefers24Hour: prefers24Hour)
         if let existing = result[cls] {
           result[cls] = max(existing, width)
         } else {
