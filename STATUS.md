@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M2 (Styles, skeletons, and numbering systems) — in progress.
-- **Last done:** M2 step 2: quarter names wired. `LocaleDateData` now carries the locale's quarter names (format and stand-alone) from the generated CLDR tables; `PatternFormatter.formatQuarter` gives the number at widths 1–2, the abbreviated name at 3, the wide name at 4, and the narrow name at 5. The `root` locale (a test-fixture artifact ICU synthesizes with placeholder month names "M01"–"M12" and abbreviated forms at wide widths) now has a dedicated `LocaleDateData.root` fallback matching that behavior. Conformance: 267089/533988 cases pass (up from 246677), expected-failures.txt pruned to 266899. check.sh green.
-- **Next step:** M2 — skeleton matching with field-width adjustment and appendItems (the current skeleton match is exact-only), the `hc` extension and `j`, `J`, and `C` fields, and digits in every numbering system the locale's data names. Done when every style and skeleton fixture passes for every locale.
+- **Last done:** M2 step 3: skeleton field-class matching with width adjustment. `PatternFormatter.formatSkeleton` now matches a skeleton against the locale's availableFormats by field CLASS (ICU treats E/c day-of-week and M/L month as equivalent), prefers the closest-width match, and breaks ties deterministically by the smallest availableFormat key (the dictionary order is not, which caused non-deterministic counts across runs). The matched pattern's field widths are adjusted to the skeleton's. Conformance: 299656/533988 cases pass (up from 267089), expected-failures.txt pruned to 234332. check.sh green.
+- **Next step:** M2 — the `hc` extension and `j`, `J`, and `C` fields, and digits in every numbering system the locale's data names. Done when every style and skeleton fixture passes for every locale.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer

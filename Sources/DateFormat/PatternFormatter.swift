@@ -51,19 +51,79 @@ struct PatternFormatter {
   /// Format `fields` with a skeleton (M2).
   ///
   /// The skeleton is matched against the locale's availableFormats to find the
-  /// best pattern. The match is the availableFormat whose skeleton is closest
-  /// to the requested skeleton (ICU's DateTimePatternGenerator algorithm).
+  /// best pattern (ICU's DateTimePatternGenerator algorithm). The match is the
+  /// availableFormat whose field SET equals the skeleton's field set (ignoring
+  /// widths); the matched pattern is then used with each field's width adjusted
+  /// to the requested skeleton's width.
   func formatSkeleton(_ fields: CalendarFields, skeleton: String) -> String {
-    // M2: match the skeleton against the locale's availableFormats.
     let availableFormats = (localeData.dateTimeFormats?["availableFormats"] as? [String: String]) ?? [:]
-    // Find the best match: the availableFormat whose skeleton is closest to
-    // the requested skeleton. For now, use the exact match if present, else
-    // the closest by field count.
+    // Exact match first.
     if let pattern = availableFormats[skeleton] {
       return formatPattern(pattern, fields: fields)
     }
+    // Field-set match: find the availableFormat whose field CLASSES (ignoring
+    // widths) equal the skeleton's field classes. Prefer the one whose widths
+    // are closest. ICU treats the format and stand-alone forms of the same
+    // field as equivalent (E/c day of week, M/L month). Ties are broken by the
+    // lexicographically smallest availableFormat key, so the match is
+    // deterministic across runs (dictionary order is not).
+    let skeletonFields = SkeletonSkeletonFields(skeleton)
+    var bestKey: String?
+    var bestPattern: String?
+    var bestDistance = Int.max
+    for (key, pattern) in availableFormats {
+      let keyFields = SkeletonSkeletonFields(key)
+      if keyFields.fieldClassSet == skeletonFields.fieldClassSet {
+        // Same field classes. Compute the distance (sum of width differences)
+        // and prefer the closest; break ties by the smallest key.
+        let distance = keyFields.widthDistance(to: skeletonFields)
+        if distance < bestDistance || (distance == bestDistance && key < (bestKey ?? key)) {
+          bestDistance = distance
+          bestKey = key
+          bestPattern = pattern
+        }
+      }
+    }
+    if let pattern = bestPattern {
+      // Adjust the pattern's field widths to the skeleton's widths.
+      let adjusted = adjustPatternWidths(pattern, to: skeletonFields)
+      return formatPattern(adjusted, fields: fields)
+    }
     // Fallback: no match. Return the empty string (an expected failure).
     return ""
+  }
+
+  /// Adjust a pattern's field widths to match the requested skeleton's widths.
+  /// Each field letter in the pattern is replaced by the same letter repeated
+  /// the skeleton's width for that field's class.
+  private func adjustPatternWidths(_ pattern: String, to target: SkeletonSkeletonFields) -> String {
+    var out = ""
+    var i = pattern.startIndex
+    while i < pattern.endIndex {
+      let c = pattern[i]
+      // A field letter is an uppercase or lowercase letter that is a known date
+      // field. Quoted literals and other characters pass through.
+      if c.isLetter, let field = DateField(rawValue: String(c)) {
+        let cls = SkeletonSkeletonFields.fieldClass(field)
+        if let width = target.classWidths[cls] {
+          // Skip the run of this letter in the pattern.
+          var runEnd = pattern.index(after: i)
+          while runEnd < pattern.endIndex && pattern[runEnd] == c {
+            runEnd = pattern.index(after: runEnd)
+          }
+          // Replace with the target width.
+          out += String(repeating: c, count: width)
+          i = runEnd
+        } else {
+          out.append(c)
+          i = pattern.index(after: i)
+        }
+      } else {
+        out.append(c)
+        i = pattern.index(after: i)
+      }
+    }
+    return out
   }
 
   /// Format `fields` with a pattern string.
@@ -177,6 +237,88 @@ struct PatternFormatter {
     default:
       // 3–4+: the full year, padded to at least 4 digits.
       return pad(year, width: max(width, 4), min: 4)
+    }
+  }
+
+  /// Decompose a skeleton or pattern into its fields and widths, for the
+  /// skeleton matcher's field-set comparison and width adjustment.
+  struct SkeletonSkeletonFields {
+    /// The set of field letters present (order-independent).
+    let fieldSet: Set<DateField>
+    /// The width of each field letter.
+    let widths: [DateField: Int]
+
+    init(_ skeleton: String) {
+      var fields = Set<DateField>()
+      var widths: [DateField: Int] = [:]
+      var i = skeleton.startIndex
+      while i < skeleton.endIndex {
+        let c = skeleton[i]
+        if c.isLetter, let field = DateField(rawValue: String(c)) {
+          // Count the run of this letter.
+          var width = 0
+          var runEnd = i
+          while runEnd < skeleton.endIndex && skeleton[runEnd] == c {
+            width += 1
+            runEnd = skeleton.index(after: runEnd)
+          }
+          fields.insert(field)
+          widths[field] = width
+          i = runEnd
+        } else {
+          i = skeleton.index(after: i)
+        }
+      }
+      self.fieldSet = fields
+      self.widths = widths
+    }
+
+    /// The field class a field belongs to for skeleton matching. ICU's
+    /// DateTimePatternGenerator treats the format and stand-alone forms of the
+    /// same field as equivalent: `E`/`c` (day of week) and `M`/`L` (month) match
+    /// each other. All other fields match only themselves.
+    static func fieldClass(_ field: DateField) -> String {
+      switch field {
+      case .dayOfWeek, .dayOfWeekStandalone:
+        return "dayOfWeek"
+      case .month, .standAloneMonth:
+        return "month"
+      default:
+        return field.rawValue
+      }
+    }
+
+    /// The set of field CLASSES present (order-independent), for the
+    /// field-set comparison.
+    var fieldClassSet: Set<String> {
+      Set(fieldSet.map { SkeletonSkeletonFields.fieldClass($0) })
+    }
+
+    /// The width of each field CLASS (the maximum width among the fields in
+    /// the class), for the width adjustment.
+    var classWidths: [String: Int] {
+      var result: [String: Int] = [:]
+      for (field, width) in widths {
+        let cls = SkeletonSkeletonFields.fieldClass(field)
+        if let existing = result[cls] {
+          result[cls] = max(existing, width)
+        } else {
+          result[cls] = width
+        }
+      }
+      return result
+    }
+
+    /// The sum of the absolute width differences for the field classes in
+    /// common.
+    func widthDistance(to other: SkeletonSkeletonFields) -> Int {
+      var distance = 0
+      for (cls, width) in classWidths {
+        if let otherWidth = other.classWidths[cls] {
+          distance += abs(width - otherWidth)
+        }
+      }
+      return distance
     }
   }
 
