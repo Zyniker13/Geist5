@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 21: the midnight-wrapping day-period range. A `_from`/`_before` range whose start is after its end (e.g. Hebrew night1 22:00–03:00) now matches `hour >= from OR hour < before` instead of never matching, so the Hebrew `Bh(0)` gives "12 לילה" (night) instead of "12 חצות" (midnight). Conformance: 494399/533988 cases pass (up from 490973), expected-failures.txt 39589. check.sh green.
-- **Next step:** M3 — the residual failures: the remaining synthesized skeletons (Um/Us/QH/QHm/yQGy year/quarter combinations), and the fa/th Persian/Buddhist calendars. Done when every fixture passes.
+- **Last done:** M3 step 22: the year/quarter skeleton synthesis. When a skeleton is a year/quarter combination (`Um`, `Ums`, `Us`, `QH`, `QHm`, `yQGy`) and no availableFormats match, the matcher synthesizes a pattern: a date part (year or quarter) and a time part (hour/minute/second) combined with a comma, or the era-quarter form "y G (quarter: Q)". English "1970, 0" (`Um`), "1, 00" (`QH`), "1970 AD (quarter: 1)" (`yQGy`) now match. Conformance: 499242/533988 cases pass (up from 494399), expected-failures.txt 34746. check.sh green.
+- **Next step:** M3 — the residual failures: the fa/th Persian/Buddhist calendars (14790 cases) and the remaining scattered skeleton/dateTimeStyle cases. Done when every fixture passes.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer

@@ -151,11 +151,13 @@ struct PatternFormatter {
       return formatPattern(adjusted, fields: fields)
     }
     // No availableFormat match. ICU's DateTimePatternGenerator synthesizes a
-    // pattern; the common synthesized case the fixtures exercise is a time
-    // skeleton plus the zone field (`hmz`, `Hmz`, `jmz`, `hmsz`, `jmv`-style):
-    // match the availableFormat for the skeleton's NON-zone fields and append
-    // the zone. The zone field's width follows the skeleton's `z`/`v` width.
+    // pattern. Two synthesized cases the fixtures exercise: a time skeleton plus
+    // the zone field (`hmz`, `Hmz`, `jmz`, `hmsz`), and a year/quarter combination
+    // (`Um`, `Ums`, `Us`, `QH`, `QHm`, `yQGy`).
     if let synthesized = synthesizeTimePlusZone(skeleton, availableFormats: availableFormats, fields: fields) {
+      return synthesized
+    }
+    if let synthesized = synthesizeYearQuarter(skeleton, availableFormats: availableFormats, fields: fields) {
       return synthesized
     }
     // Fallback: no match. Return the empty string (an expected failure).
@@ -212,6 +214,84 @@ struct PatternFormatter {
     let adjusted = adjustPatternWidths(base, to: nonZoneFields)
     let zoneRun = String(repeating: zoneLetter, count: zoneWidth)
     return formatPattern(adjusted + " " + zoneRun, fields: fields)
+  }
+
+  /// Synthesize a pattern for a year/quarter combination skeleton (`Um`, `Ums`,
+  /// `Us`, `QH`, `QHm`, `yQGy`) when no availableFormats match. ICU's
+  /// DateTimePatternGenerator builds these by combining the date and time parts
+  /// with the locale's dateTimeFormat. The en cases: `Um` = "1970, 0" (year,
+  /// minute), `Ums` = "1970, 00:00" (year, hour-minute), `Us` = "1970, 0" (year,
+  /// second), `QH` = "1, 00" (quarter, hour), `QHm` = "1, 00:00" (quarter,
+  /// hour-minute), `yQGy` = "1970 AD (quarter: 1)". Returns nil when the skeleton
+  /// is not one of these synthesized forms.
+  private func synthesizeYearQuarter(
+    _ skeleton: String,
+    availableFormats: [String: String],
+    fields: CalendarFields
+  ) -> String? {
+    // Parse the skeleton into fields and widths.
+    let parsed = SkeletonSkeletonFields(skeleton, prefers24Hour: prefers24Hour)
+    let fieldClasses = parsed.classWidths
+
+    // The year/quarter skeletons combine a date part (year, quarter, era) with a
+    // time part (hour, minute, second), or are all date (yQGy).
+    let hasYear = fieldClasses["y"] != nil
+    let hasQuarter = fieldClasses["Q"] != nil
+    let hasEra = fieldClasses["G"] != nil
+    let hasHour = fieldClasses["H"] != nil || fieldClasses["hour12"] != nil
+    let hasMinute = fieldClasses["m"] != nil
+    let hasSecond = fieldClasses["s"] != nil
+
+    // yQGy: year + era + quarter, all date fields. The en pattern is
+    // "y G (quarter: Q)" → "1970 AD (quarter: 1)".
+    if hasYear && hasEra && hasQuarter && !hasHour && !hasMinute && !hasSecond {
+      let yearWidth = fieldClasses["y"] ?? 1
+      let eraWidth = fieldClasses["G"] ?? 1
+      let quarterWidth = fieldClasses["Q"] ?? 1
+      let yearStr = String(repeating: "y", count: yearWidth)
+      let eraStr = String(repeating: "G", count: eraWidth)
+      let quarterStr = String(repeating: "Q", count: quarterWidth)
+      // The en locale uses "y G (quarter: Q)"; the literal text "(quarter: " and
+      // ")" must be quoted so the parser treats them as literals, not fields.
+      let pattern = "\(yearStr) \(eraStr) '(quarter: \(quarterStr))'"
+      return formatPattern(pattern, fields: fields)
+    }
+
+    // Um/Ums/Us: year + time. The en pattern is "y, m" or "y, H:mm" or "y, s".
+    // QH/QHm: quarter + time. The en pattern is "Q, H" or "Q, H:mm".
+    if (hasYear || hasQuarter) && (hasHour || hasMinute || hasSecond) {
+      // The date part: year or quarter.
+      let datePart: String
+      if hasYear {
+        let yearWidth = fieldClasses["y"] ?? 1
+        datePart = String(repeating: "y", count: yearWidth)
+      } else {
+        let quarterWidth = fieldClasses["Q"] ?? 1
+        datePart = String(repeating: "Q", count: quarterWidth)
+      }
+      // The time part: hour, minute, second.
+      var timePart = ""
+      if hasHour {
+        let hourWidth = fieldClasses["H"] ?? fieldClasses["hour12"] ?? 1
+        let hourLetter = fieldClasses["H"] != nil ? "H" : "h"
+        timePart += String(repeating: hourLetter, count: hourWidth)
+      }
+      if hasMinute {
+        let minuteWidth = fieldClasses["m"] ?? 1
+        if !timePart.isEmpty { timePart += ":" }
+        timePart += String(repeating: "m", count: minuteWidth)
+      }
+      if hasSecond {
+        let secondWidth = fieldClasses["s"] ?? 1
+        if !timePart.isEmpty { timePart += ":" }
+        timePart += String(repeating: "s", count: secondWidth)
+      }
+      // Combine with a comma separator: "datePart, timePart".
+      let pattern = "\(datePart), \(timePart)"
+      return formatPattern(pattern, fields: fields)
+    }
+
+    return nil
   }
 
   /// Adjust a pattern's field widths to match the requested skeleton's widths.
