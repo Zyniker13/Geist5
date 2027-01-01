@@ -2,7 +2,7 @@
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
 - **Last done:** M3 step 23: the yQGy skeleton's localized quarter word. The synthesized year/quarter skeleton's literal is now the locale's quarter display name from `dateFields.json` ("quarter" en, "Quartal" de, "trimestre" fr, "四半期" ja), so German "1970 n. Chr. (Quartal: 1)" and French "1970 ap. J.-C. (trimestre: 1)" match. `LocaleDateData` now carries the `dateFields` table. Conformance: 501426/533988 cases pass (up from 499242), expected-failures.txt 32562. check.sh green.
-- **Next step:** M3 — the residual failures: the fa/th Persian/Buddhist calendars (14537 cases), the Um/Us/QH/QHm skeletons for non-en locales (the comma separator and time-part widths vary), and the remaining scattered skeleton/dateTimeStyle cases. Done when every fixture passes.
+- **Next step:** M3 — the residual failures: the fa/th Persian/Buddhist calendars (14537 cases), the Um/Us/QH/QHm skeletons for non-en locales (the comma separator and time-part widths vary), and the remaining scattered skeleton/dateTimeStyle cases. The Europe/London and Europe/Dublin metazone-standard cases (~1242) are a known data divergence between the vendored `cldr-dates-full` package and ICU's build, recorded in `docs/decisions/0002-british-irish-metazone-standard.md`. Done when every fixture passes.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer
