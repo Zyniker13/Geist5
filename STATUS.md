@@ -1,7 +1,7 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 7: the locale-specific GMT offset sign. `formatGMTOffset` now takes the negative sign (and any separator before it) from the locale's `hourFormat` negative half, so locales using the Unicode minus (U+2212, e.g. Swedish "GMT−5", French "UTC−5") or a space before the sign (Croatian "GMT -5") match ICU. Conformance: 397711/533988 cases pass (up from 397663), expected-failures.txt 136277. check.sh green.
+- **Last done:** M3 step 8: the week-of-month (`W`) field rewritten to ICU's `Calendar::weekNumber` rule — the week number is `(day + periodStartDayOfWeek - 1) / 7`, incremented when the first week is at least `minimalDays` days, so a day in a partial week that belongs to the previous month gets week 0 (e.g. German 1950-01-01 → 0). Conformance: 398527/533988 cases pass (up from 397711), expected-failures.txt 135461. check.sh green.
 - **Next step:** M3 — the remaining time zone forms: the `O`/`Z`/`V`/ISO 8601 zone fields, and the `z` field's historical metazone coverage edge cases (America/New_York 1945/1950/1969/9999 fall back to GMT in ICU). Done when every time zone fixture passes.
 - **Blocked on:** nothing.
 

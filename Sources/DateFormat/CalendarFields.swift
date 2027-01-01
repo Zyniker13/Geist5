@@ -263,16 +263,22 @@ enum CalendarMath {
     return week
   }
 
-  /// The week of the month (1-based), using the locale's first day of the week
-  /// and the minimal days in the first week.
+  /// The week of the month (the `W` field), following ICU's Calendar::weekNumber:
+  /// the period (month) starts on day 1, whose weekday is `firstDayOfPeriodWeekday`
+  /// (0 = Sunday … 6 = Saturday, the same numbering as `firstDayOfWeek`). The week
+  /// number is `(day + periodStartDayOfWeek - 1) / 7`, incremented by one when the
+  /// first week is at least `minimalDays` days long.
   static func weekOfMonth(year: Int, month: Int, day: Int, firstDayOfWeek: Int, minimalDays: Int) -> Int {
     let firstDays = daysFromCivil(year: year, month: month, day: 1)
-    let firstWeekday = ((firstDays + 4) % 7 + 7) % 7 // 0 = Sunday
-    let offset = (firstWeekday - firstDayOfWeek + 7) % 7
-    // The week containing the 1st: if the 1st is within the first `minimalDays`
-    // days of its week, that week is week 1; otherwise the 1st falls in the
-    // last week of the previous month, so the 1st is in week 1 anyway by the
-    // common convention. We use: week = (day + offset - 1) / 7 + 1.
-    return (day + offset - 1) / 7 + 1
+    // The weekday of the 1st of the month, 0 = Sunday … 6 = Saturday.
+    let firstDayOfPeriodWeekday = ((firstDays + 4) % 7 + 7) % 7
+    // ICU: periodStartDayOfWeek = (dayOfWeek - firstDayOfWeek - dayOfPeriod + 1) % 7,
+    // where dayOfWeek is the 1st's weekday and dayOfPeriod is 1. In the 0=Sunday
+    // numbering this is (firstDayOfPeriodWeekday - firstDayOfWeek) mod 7.
+    var periodStartDayOfWeek = (firstDayOfPeriodWeekday - firstDayOfWeek) % 7
+    if periodStartDayOfWeek < 0 { periodStartDayOfWeek += 7 }
+    var weekNo = (day + periodStartDayOfWeek - 1) / 7
+    if (7 - periodStartDayOfWeek) >= minimalDays { weekNo += 1 }
+    return weekNo
   }
 }
