@@ -122,9 +122,10 @@ struct PatternFormatter {
     for (key, pattern) in availableFormats {
       let keyFields = SkeletonSkeletonFields(key)
       if keyFields.fieldClassSet == skeletonFields.fieldClassSet {
-        // Same field classes. Compute the distance (sum of width differences)
-        // and prefer the closest; break ties by the smallest key.
-        let distance = keyFields.widthDistance(to: skeletonFields)
+        // Same field classes. Compute the ICU distance (the sum of the width
+        // weight differences) and prefer the closest; break ties by the
+        // smallest key.
+        let distance = keyFields.icuDistance(to: skeletonFields)
         if distance < bestDistance || (distance == bestDistance && key < (bestKey ?? key)) {
           bestDistance = distance
           bestKey = key
@@ -625,6 +626,78 @@ struct PatternFormatter {
         }
       }
       return distance
+    }
+
+    /// ICU's DateTimePatternGenerator distance: each field's width is encoded
+    /// as a weight, and the distance is the sum of the absolute weight
+    /// differences. A numeric-width field (e.g. month width 1–2) encodes as
+    /// `base + width`, so two numeric widths are close (difference = the width
+    /// difference); a name-width field (e.g. month width 3 = abbreviated)
+    /// encodes as a large negative weight, far from any numeric width. This is
+    /// why the skeleton "MMd" (month width 2, numeric) matches the availableFormat
+    /// "Md" (month width 1, numeric) rather than "MMMd" (month width 3,
+    /// abbreviated): the numeric month is far closer to another numeric month
+    /// than to an abbreviated one.
+    func icuDistance(to other: SkeletonSkeletonFields) -> Int {
+      var distance = 0
+      for (cls, width) in classWidths {
+        if let otherWidth = other.classWidths[cls] {
+          distance += abs(SkeletonSkeletonFields.icuWeight(field: cls, width: width)
+            - SkeletonSkeletonFields.icuWeight(field: cls, width: otherWidth))
+        }
+      }
+      return distance
+    }
+
+    /// ICU's weight for a field class at a width. The numeric-width classes
+    /// (year, month, day, quarter, hour, minute, second, week, day-of-year)
+    /// encode as a positive base plus the width, so widths within the numeric
+    /// range are close; the name-width classes (day of week, era, day period)
+    /// and the abbreviated/wide/narrow month and quarter widths encode as large
+    /// negative weights, far from the numeric range. Mirrors ICU's
+    /// DateTimePatternGenerator `types` table weights (NUMERIC = 0x100, SHORT =
+    /// -0x103, LONG = -0x104, NARROW = -0x101).
+    static func icuWeight(field cls: String, width: Int) -> Int {
+      // The numeric-base fields: their width 1–2 (or 1–3) is the numeric form.
+      // The `cls` is the field CLASS from fieldClass: "month" (M/L), "d" (day),
+      // "y" (year/y/U), "hour12" (h/j), and the raw letters for the rest.
+      let numericBase: Int?
+      switch cls {
+      case "y": numericBase = 0x100 // YEAR NUMERIC
+      case "month": numericBase = 0x100 // MONTH NUMERIC (width 1–2)
+      case "d": numericBase = 0x100 // DAY NUMERIC (width 1–2)
+      case "Q": numericBase = 0x100 // QUARTER NUMERIC (width 1–2)
+      case "w": numericBase = 0x100 // WEEK_OF_YEAR NUMERIC
+      case "W": numericBase = 0x100 // WEEK_OF_MONTH NUMERIC
+      case "D": numericBase = 0x100 // DAY_OF_YEAR NUMERIC
+      case "m": numericBase = 0x100 // MINUTE NUMERIC
+      case "s": numericBase = 0x100 // SECOND NUMERIC
+      case "H", "h", "K", "k", "hour12": numericBase = 0x100 // HOUR NUMERIC
+      default: numericBase = nil
+      }
+      if let base = numericBase {
+        // The numeric widths: 1–2 are numeric (base + width); 3+ are the name
+        // widths (SHORT/LONG/NARROW), which are far from the numeric range.
+        if width <= 2 {
+          return base + width
+        }
+        return nameWeight(width)
+      }
+      // The name fields (day of week, era, day period) and the month/quarter
+      // name widths: the weight is the name weight (negative, far from numeric).
+      return nameWeight(width)
+    }
+
+    /// The weight for a name width: 3 = SHORT (-0x103), 4 = LONG (-0x104),
+    /// 5 = NARROW (-0x101), 6+ = SHORTER (-0x102). Widths 1–2 in a name field
+    /// (the day-of-week `E` abbreviated range) also map to SHORT.
+    static func nameWeight(_ width: Int) -> Int {
+      switch width {
+      case 1, 2, 3: return -0x103 // SHORT
+      case 4: return -0x104 // LONG
+      case 5: return -0x101 // NARROW
+      default: return -0x102 // SHORTER
+      }
     }
   }
 

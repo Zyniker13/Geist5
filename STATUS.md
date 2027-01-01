@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 15: the `B` flexible day period's name width and the no-rule-set fallback. The `B` field now uses the abbreviated name at width 1–3, wide at width 4, narrow at width 5 (French "matin" not "du matin", Norwegian "natt" not "på natten"); locales with no day-period rule set (the root) fall back to the am/pm day period instead of English. Conformance: 463225/533988 cases pass (up from 459727), expected-failures.txt 70763. check.sh green.
-- **Next step:** M3 — the residual failures: the synthesized skeletons ICU's DateTimePatternGenerator produces with no availableFormats match (Um/Us/QH/QHm/yQGy/hmz/Hmz/jmz), the `EE` skeleton's format-vs-standalone weekday, and the `MMd`/`jm` separators. Done when every fixture passes.
+- **Last done:** M3 step 16: the skeleton matcher's distance now mirrors ICU's DateTimePatternGenerator width weights. A numeric-width field (month/day/year/quarter/hour/minute/second/week, width 1–2) encodes as `NUMERIC + width`, so two numeric widths are close; a name width (abbreviated/wide/narrow, or the day-of-week/era/day-period names) encodes as a large negative weight, far from the numeric range. This is why "MMd" (numeric month) now matches the availableFormat "Md" ("M/d", slash) instead of "MMMd" ("MMM d", space). Conformance: 465379/533988 cases pass (up from 463225), expected-failures.txt 68609. check.sh green.
+- **Next step:** M3 — the residual failures: the synthesized skeletons ICU's DateTimePatternGenerator produces with no availableFormats match (Um/Us/QH/QHm/yQGy/hmz/Hmz/jmz), the `EE` skeleton's format-vs-standalone weekday, and the `jm` narrow no-break space. Done when every fixture passes.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer
