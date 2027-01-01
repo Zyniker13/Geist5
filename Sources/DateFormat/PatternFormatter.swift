@@ -112,9 +112,9 @@ struct PatternFormatter {
     case .yearOfWeekBased:
       return formatYear(fields.year, width: width)
     case .quarter:
-      // Q: the quarter. Width 1–3: "Qn" or "Quarter n"; 4: the quarter name;
-      // 5: the narrow quarter name. M1: numeric.
-      return "Q\(fields.quarter)"
+      // Q: the quarter. Width 1–2: the number (padded); 3: the abbreviated
+      // name ("Q1"); 4: the wide name ("1st quarter"); 5: the narrow name.
+      return formatQuarter(fields.quarter, width: width, standAlone: false)
     case .month:
       return formatMonth(fields.month, width: width, standAlone: false)
     case .standAloneMonth:
@@ -201,6 +201,27 @@ struct PatternFormatter {
     }
   }
 
+  /// Format a quarter with its width. Width 1–2: the number (padded); 3: the
+  /// abbreviated name; 4: the wide name; 5: the narrow name. The stand-alone
+  /// flag selects the stand-alone names.
+  private func formatQuarter(_ quarter: Int, width: Int, standAlone: Bool) -> String {
+    let names = standAlone ? localeData.standAloneQuarterNames : localeData.quarterNames
+    switch width {
+    case 1:
+      return String(quarter)
+    case 2:
+      return String(format: "%02d", quarter)
+    case 3:
+      return names.count >= quarter ? names[quarter - 1].abbreviated : String(quarter)
+    case 4:
+      return names.count >= quarter ? names[quarter - 1].wide : String(quarter)
+    case 5:
+      return names.count >= quarter ? names[quarter - 1].narrow : String(quarter)
+    default:
+      return String(quarter)
+    }
+  }
+
   /// Format a weekday with its width. The `E` field gives names at every
   /// width (abbreviated at 1–3, wide at 4, narrow at 5); the `c` field gives
   /// a 1-based day-of-week number at widths 1–2 and names at 3–5. The number
@@ -262,6 +283,11 @@ struct LocaleDateData {
   /// The stand-alone day names (the `c` field), which differ from the format
   /// day names (the `E` field) in some locales (e.g. Polish: "w"/"W").
   let standAloneDayNames: [PatternFormatter.Name]
+  /// The quarter names (wide, abbreviated, narrow), indexed by quarter (1–4).
+  let quarterNames: [PatternFormatter.Name]
+  /// The stand-alone quarter names (the `QQQQQ` field), which differ from the
+  /// format quarter names (the `QQQQ` field) in some locales.
+  let standAloneQuarterNames: [PatternFormatter.Name]
   /// The date style patterns (full, long, medium, short), keyed by style.
   let dateFormats: [String: String]
   /// The time style patterns (full, long, medium, short), keyed by style.
@@ -318,6 +344,97 @@ struct LocaleDateData {
       .init(wide: "Thursday", abbreviated: "Thu", narrow: "T"),
       .init(wide: "Friday", abbreviated: "Fri", narrow: "F"),
       .init(wide: "Saturday", abbreviated: "Sat", narrow: "S"),
+    ],
+    quarterNames: [
+      .init(wide: "1st quarter", abbreviated: "Q1", narrow: "1"),
+      .init(wide: "2nd quarter", abbreviated: "Q2", narrow: "2"),
+      .init(wide: "3rd quarter", abbreviated: "Q3", narrow: "3"),
+      .init(wide: "4th quarter", abbreviated: "Q4", narrow: "4"),
+    ],
+    standAloneQuarterNames: [
+      .init(wide: "1st quarter", abbreviated: "Q1", narrow: "1"),
+      .init(wide: "2nd quarter", abbreviated: "Q2", narrow: "2"),
+      .init(wide: "3rd quarter", abbreviated: "Q3", narrow: "3"),
+      .init(wide: "4th quarter", abbreviated: "Q4", narrow: "4"),
+    ],
+    dateFormats: [
+      "full": "EEEE, MMMM d, y",
+      "long": "MMMM d, y",
+      "medium": "MMM d, y",
+      "short": "M/d/yy",
+    ],
+    timeFormats: [
+      "full": "h:mm:ss a zzzz",
+      "long": "h:mm:ss a z",
+      "medium": "h:mm:ss a",
+      "short": "h:mm a",
+    ],
+    dateTimeFormats: nil,
+    atTime: nil
+  )
+
+  /// The 'root' locale's date data. The root locale is not a real locale; ICU
+  /// synthesizes it with placeholder month names ("M01"–"M12") and abbreviated
+  /// forms at the wide widths. This fallback matches that behavior so the root
+  /// fixture cases format consistently.
+  static let root = LocaleDateData(
+    monthNames: [
+      .init(wide: "M01", abbreviated: "M01", narrow: "1"),
+      .init(wide: "M02", abbreviated: "M02", narrow: "2"),
+      .init(wide: "M03", abbreviated: "M03", narrow: "3"),
+      .init(wide: "M04", abbreviated: "M04", narrow: "4"),
+      .init(wide: "M05", abbreviated: "M05", narrow: "5"),
+      .init(wide: "M06", abbreviated: "M06", narrow: "6"),
+      .init(wide: "M07", abbreviated: "M07", narrow: "7"),
+      .init(wide: "M08", abbreviated: "M08", narrow: "8"),
+      .init(wide: "M09", abbreviated: "M09", narrow: "9"),
+      .init(wide: "M10", abbreviated: "M10", narrow: "10"),
+      .init(wide: "M11", abbreviated: "M11", narrow: "11"),
+      .init(wide: "M12", abbreviated: "M12", narrow: "12"),
+    ],
+    dayNames: [
+      .init(wide: "Sun", abbreviated: "Sun", narrow: "S"),
+      .init(wide: "Mon", abbreviated: "Mon", narrow: "M"),
+      .init(wide: "Tue", abbreviated: "Tue", narrow: "T"),
+      .init(wide: "Wed", abbreviated: "Wed", narrow: "W"),
+      .init(wide: "Thu", abbreviated: "Thu", narrow: "T"),
+      .init(wide: "Fri", abbreviated: "Fri", narrow: "F"),
+      .init(wide: "Sat", abbreviated: "Sat", narrow: "S"),
+    ],
+    standAloneMonthNames: [
+      .init(wide: "M01", abbreviated: "M01", narrow: "1"),
+      .init(wide: "M02", abbreviated: "M02", narrow: "2"),
+      .init(wide: "M03", abbreviated: "M03", narrow: "3"),
+      .init(wide: "M04", abbreviated: "M04", narrow: "4"),
+      .init(wide: "M05", abbreviated: "M05", narrow: "5"),
+      .init(wide: "M06", abbreviated: "M06", narrow: "6"),
+      .init(wide: "M07", abbreviated: "M07", narrow: "7"),
+      .init(wide: "M08", abbreviated: "M08", narrow: "8"),
+      .init(wide: "M09", abbreviated: "M09", narrow: "9"),
+      .init(wide: "M10", abbreviated: "M10", narrow: "10"),
+      .init(wide: "M11", abbreviated: "M11", narrow: "11"),
+      .init(wide: "M12", abbreviated: "M12", narrow: "12"),
+    ],
+    standAloneDayNames: [
+      .init(wide: "Sun", abbreviated: "Sun", narrow: "S"),
+      .init(wide: "Mon", abbreviated: "Mon", narrow: "M"),
+      .init(wide: "Tue", abbreviated: "Tue", narrow: "T"),
+      .init(wide: "Wed", abbreviated: "Wed", narrow: "W"),
+      .init(wide: "Thu", abbreviated: "Thu", narrow: "T"),
+      .init(wide: "Fri", abbreviated: "Fri", narrow: "F"),
+      .init(wide: "Sat", abbreviated: "Sat", narrow: "S"),
+    ],
+    quarterNames: [
+      .init(wide: "Q1", abbreviated: "Q1", narrow: "1"),
+      .init(wide: "Q2", abbreviated: "Q2", narrow: "2"),
+      .init(wide: "Q3", abbreviated: "Q3", narrow: "3"),
+      .init(wide: "Q4", abbreviated: "Q4", narrow: "4"),
+    ],
+    standAloneQuarterNames: [
+      .init(wide: "Q1", abbreviated: "Q1", narrow: "1"),
+      .init(wide: "Q2", abbreviated: "Q2", narrow: "2"),
+      .init(wide: "Q3", abbreviated: "Q3", narrow: "3"),
+      .init(wide: "Q4", abbreviated: "Q4", narrow: "4"),
     ],
     dateFormats: [
       "full": "EEEE, MMMM d, y",

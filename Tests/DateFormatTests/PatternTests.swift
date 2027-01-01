@@ -61,9 +61,13 @@ final class PatternTests: XCTestCase {
   }
 
   func testQuarterLetter() {
-    // Q: the quarter.
-    XCTAssertEqual(format("Q", year: 2024, month: 1, day: 1), "Q1")
-    XCTAssertEqual(format("Q", year: 2024, month: 7, day: 1), "Q3")
+    // Q: the quarter. Width 1–2: the number (padded); 3: the abbreviated
+    // name ("Q1"); 4: the wide name; 5: the narrow name.
+    XCTAssertEqual(format("Q", year: 2024, month: 1, day: 1), "1")
+    XCTAssertEqual(format("QQ", year: 2024, month: 1, day: 1), "01")
+    XCTAssertEqual(format("QQQ", year: 2024, month: 1, day: 1), "Q1")
+    XCTAssertEqual(format("QQQ", year: 2024, month: 7, day: 1), "Q3")
+    XCTAssertEqual(format("QQQQ", year: 2024, month: 1, day: 1), "1st quarter")
   }
 
   func testMonthLetter() {

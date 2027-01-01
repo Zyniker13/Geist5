@@ -8,6 +8,12 @@
 enum LocaleDateResolver {
   /// The month/day/era names for a locale, or the English fallback.
   static func dateData(for locale: String) -> LocaleDateData {
+    // The 'root' locale is not a real locale; ICU synthesizes it with
+    // placeholder month names ("M01"–"M12") and abbreviated forms at the wide
+    // widths. Give it a dedicated fallback matching that behavior.
+    if locale == "root" {
+      return LocaleDateData.root
+    }
     // M2: read the locale's months and days from the generated tables. The
     // batch tables are keyed by locale; look up the locale (falling back to
     // the base language, then English).
@@ -139,6 +145,10 @@ enum LocaleDateResolver {
     let standAloneNames = monthNames(from: months, standAlone: true)
     let formatDayNames = dayNames(from: days)
     let standAloneDayNames = dayNames(from: days, standAlone: true)
+    // M2: the quarter names (the `Q` field), format and stand-alone.
+    let quarters = gregorian["quarters"] as? [String: Any]
+    let formatQuarterNames = quarterNames(from: quarters, standAlone: false)
+    let standAloneQuarterNames = quarterNames(from: quarters, standAlone: true)
     // M2: the date/time style patterns, skeletons, and the atTime combining
     // patterns.
     let dateFormats = gregorian["dateFormats"] as? [String: String] ?? [:]
@@ -150,11 +160,41 @@ enum LocaleDateResolver {
       dayNames: formatDayNames,
       standAloneMonthNames: standAloneNames,
       standAloneDayNames: standAloneDayNames,
+      quarterNames: formatQuarterNames,
+      standAloneQuarterNames: standAloneQuarterNames,
       dateFormats: dateFormats,
       timeFormats: timeFormats,
       dateTimeFormats: dateTimeFormats,
       atTime: atTime
     )
+  }
+
+  /// The quarter names (wide, abbreviated, narrow) from a locale's quarters
+  /// data, indexed by quarter (1–4). The stand-alone flag selects the
+  /// "stand-alone" names (the `QQQQQ` field), which differ from the "format"
+  /// names (the `QQQQ` field) in some locales.
+  private static func quarterNames(from quarters: [String: Any]?, standAlone: Bool) -> [PatternFormatter.Name] {
+    guard let quarters = quarters else { return LocaleDateData.english.quarterNames }
+    let section = standAlone
+      ? (quarters["stand-alone"] as? [String: Any])
+      : (quarters["format"] as? [String: Any])
+    guard let section = section,
+      let wide = section["wide"] as? [String: String],
+      let abbreviated = section["abbreviated"] as? [String: String],
+      let narrow = section["narrow"] as? [String: String]
+    else {
+      return standAlone ? LocaleDateData.english.standAloneQuarterNames : LocaleDateData.english.quarterNames
+    }
+    var names: [PatternFormatter.Name] = []
+    for q in 1...4 {
+      let key = String(q)
+      names.append(PatternFormatter.Name(
+        wide: wide[key] ?? "",
+        abbreviated: abbreviated[key] ?? "",
+        narrow: narrow[key] ?? ""
+      ))
+    }
+    return names
   }
 
   /// The month names (wide, abbreviated, narrow) from a locale's months data.
