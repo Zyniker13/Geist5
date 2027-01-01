@@ -326,9 +326,10 @@ struct PatternFormatter {
       // B: flexible day period (midnight, noon, …). M1: numeric-ish fallback.
       return ""
     case .zoneGenericLocation:
-      // z: the generic time zone name (M3). The metazone short name for the
-      // instant's DST type, the zone's own short name, or the localized GMT.
-      return formatGenericZone()
+      // z: the generic time zone name (M3). Width 1–3 is the generic short,
+      // width 4+ the generic long. The metazone/zone name for the instant's DST
+      // type, or the localized GMT.
+      return formatGenericZone(width: width)
     case .zoneSpecific:
       // v: the specific/exemplar time zone name (M3). Width 1 is the generic
       // short non-location format; width 4 is the generic long. The metazone
@@ -343,27 +344,30 @@ struct PatternFormatter {
   }
 
   /// The generic time zone name (`z`): the metazone short name for the
-  /// instant's DST type, the zone's own short name, or the localized GMT.
-  private func formatGenericZone() -> String {
+  /// instant's DST type, the zone's own name, or the localized GMT. Width 1–3 is
+  /// the generic short (the metazone/zone short name); width 4+ is the generic
+  /// long (the metazone/zone long standard/daylight name).
+  private func formatGenericZone(width: Int) -> String {
     let tzNames = localeData.timeZoneNames
     let metazoneTable = tzNames?["metazone"] as? [String: Any]
+    let useLong = width >= 4
+    let isDST = TimeZones.isDST(zone: timeZone, at: instant)
+    let key = isDST ? "daylight" : "standard"
     // The zone's metazone at the instant (from the metaZones data).
     if let metazoneName = TimeZones.metazone(for: timeZone, at: instant),
-      let metazone = metazoneTable?[metazoneName] as? [String: Any],
-      let short = metazone["short"] as? [String: Any]
+      let metazone = metazoneTable?[metazoneName] as? [String: Any]
     {
-      let isDST = TimeZones.isDST(zone: timeZone, at: instant)
-      let key = isDST ? "daylight" : "standard"
-      if let name = short[key] as? String {
+      let section = useLong ? (metazone["long"] as? [String: Any]) : (metazone["short"] as? [String: Any])
+      if let name = section?[key] as? String ?? section?["generic"] as? String {
         return name
       }
     }
-    // The zone's own short name (like Etc/UTC).
-    if let zoneEntry = lookupZone(tzNames),
-      let short = zoneEntry["short"] as? [String: Any],
-      let name = short["standard"] as? String
-    {
-      return name
+    // The zone's own name (like Etc/UTC): short for width 1–3, long for width 4+.
+    if let zoneEntry = lookupZone(tzNames) {
+      let section = useLong ? (zoneEntry["long"] as? [String: Any]) : (zoneEntry["short"] as? [String: Any])
+      if let name = section?["standard"] as? String {
+        return name
+      }
     }
     // Fall back to the localized GMT.
     return localizedGMT()
