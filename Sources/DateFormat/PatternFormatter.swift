@@ -467,9 +467,23 @@ struct PatternFormatter {
 
   /// Format a UTC offset in seconds as the localized GMT offset suffix: the
   /// sign, the hours, and (when non-zero) the minutes. E.g. -5 hours -> "-5",
-  /// +5:30 -> "+5:30", 0 -> "+0".
+  /// +5:30 -> "+5:30", 0 -> "+0". The negative sign (and any separator before
+  /// it, e.g. Croatian "GMT -5") comes from the locale's hourFormat negative
+  /// half, so locales using the Unicode minus (U+2212) or a space match ICU.
   private func formatGMTOffset(_ offsetSeconds: Int) -> String {
-    let sign = offsetSeconds < 0 ? "-" : "+"
+    // The locale's hourFormat is "+HH:mm;−HH:mm" (positive;negative). The negative
+    // half's characters before the "HH" placeholder are the sign to print for a
+    // negative offset (e.g. "−", " -", "-").
+    let hourFormat = (localeData.timeZoneNames?["hourFormat"] as? String) ?? "+HH:mm;-HH:mm"
+    let halves = hourFormat.split(separator: ";", maxSplits: 1).map(String.init)
+    let negativeHalf = halves.count > 1 ? halves[1] : "-HH:mm"
+    var negativeSign = ""
+    for ch in negativeHalf {
+      if ch == "H" { break }
+      negativeSign.append(ch)
+    }
+    if negativeSign.isEmpty { negativeSign = "-" }
+    let sign = offsetSeconds < 0 ? negativeSign : "+"
     let absOffset = abs(offsetSeconds)
     let hours = absOffset / 3600
     let minutes = (absOffset % 3600) / 60
