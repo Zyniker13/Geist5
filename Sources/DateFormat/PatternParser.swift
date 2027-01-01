@@ -33,11 +33,14 @@ enum DateField: String, CaseIterable {
   case dayOfMonth = "d"
   case dayOfWeek = "E"
   case dayOfWeekStandalone = "c"
-  // The hour cycles: h (1-12), H (0-23), K (0-11), k (1-24).
+  // The hour cycles: h (1-12), H (0-23), K (0-11), k (1-24). The 'j' skeleton
+  // field is the hour12 (ICU's DateTimePatternGenerator uses 'j' for the h12
+  // hour in skeletons); it maps to the same field class as 'h'.
   case hour12 = "h"
   case hour24 = "H"
   case hour11 = "K"
   case hour24one = "k"
+  case hour12Skeleton = "j"
   case minute = "m"
   case second = "s"
   case fractionalSecond = "S"
@@ -64,8 +67,8 @@ extension DateField {
   var isNumeric: Bool {
     switch self {
     case .year, .yearOfWeekBased, .weekOfYear, .weekOfMonth, .dayOfYear,
-         .dayOfMonth, .hour12, .hour24, .hour11, .hour24one, .minute, .second,
-         .fractionalSecond:
+         .dayOfMonth, .hour12, .hour12Skeleton, .hour24, .hour11, .hour24one,
+         .minute, .second, .fractionalSecond:
       return true
     case .era, .month, .standAloneMonth, .dayOfWeek, .dayOfWeekStandalone,
          .quarter, .dayPeriod, .dayPeriodStandAlone, .flexibleDayPeriod,

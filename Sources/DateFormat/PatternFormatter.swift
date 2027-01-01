@@ -109,9 +109,9 @@ struct PatternFormatter {
     // Field-set match: find the availableFormat whose field CLASSES (ignoring
     // widths) equal the skeleton's field classes. Prefer the one whose widths
     // are closest. ICU treats the format and stand-alone forms of the same
-    // field as equivalent (E/c day of week, M/L month). Ties are broken by the
-    // lexicographically smallest availableFormat key, so the match is
-    // deterministic across runs (dictionary order is not).
+    // field as equivalent (E/c day of week, M/L month, h/j hour12). Ties are
+    // broken by the lexicographically smallest availableFormat key, so the
+    // match is deterministic across runs (dictionary order is not).
     let skeletonFields = SkeletonSkeletonFields(skeleton)
     var bestKey: String?
     var bestPattern: String?
@@ -139,8 +139,12 @@ struct PatternFormatter {
   }
 
   /// Adjust a pattern's field widths to match the requested skeleton's widths.
-  /// Each field letter in the pattern is replaced by the same letter repeated
-  /// the skeleton's width for that field's class.
+  /// For a NAME field (day of week, month, era, quarter, day period) the field
+  /// takes the skeleton's width — the pattern's run is replaced outright, even
+  /// when the pattern's run is wider (e.g. Norwegian "cccccc" for skeleton "EEE"
+  /// becomes "ccc"). For a NUMERIC field (year, day, hour, minute, second, week)
+  /// the field takes `max(skeleton width, pattern width)` — ICU widens a numeric
+  /// field to the skeleton's width but never narrows it below the pattern's.
   private func adjustPatternWidths(_ pattern: String, to target: SkeletonSkeletonFields) -> String {
     var out = ""
     var i = pattern.startIndex
@@ -150,19 +154,27 @@ struct PatternFormatter {
       // field. Quoted literals and other characters pass through.
       if c.isLetter, let field = DateField(rawValue: String(c)) {
         let cls = SkeletonSkeletonFields.fieldClass(field)
-        if let width = target.classWidths[cls] {
-          // Skip the run of this letter in the pattern.
-          var runEnd = pattern.index(after: i)
-          while runEnd < pattern.endIndex && pattern[runEnd] == c {
-            runEnd = pattern.index(after: runEnd)
-          }
-          // Replace with the target width.
-          out += String(repeating: c, count: width)
-          i = runEnd
-        } else {
-          out.append(c)
-          i = pattern.index(after: i)
+        // Count the run of this letter in the pattern (its current width).
+        var runEnd = pattern.index(after: i)
+        var patternWidth = 1
+        while runEnd < pattern.endIndex && pattern[runEnd] == c {
+          patternWidth += 1
+          runEnd = pattern.index(after: runEnd)
         }
+        if let targetWidth = target.classWidths[cls] {
+          let width: Int
+          if SkeletonSkeletonFields.nameClasses.contains(cls) {
+            // Name field: the skeleton's width outright.
+            width = targetWidth
+          } else {
+            // Numeric field: the max of the skeleton and pattern widths.
+            width = max(targetWidth, patternWidth)
+          }
+          out += String(repeating: c, count: width)
+        } else {
+          out += String(repeating: c, count: patternWidth)
+        }
+        i = runEnd
       } else {
         out.append(c)
         i = pattern.index(after: i)
@@ -280,8 +292,8 @@ struct PatternFormatter {
         return localizeDigits(formatted)
       }
       return formatted
-    case .hour12:
-      // h: 1–12. Width 1: at least 1 digit; width 2+: padded to 2.
+    case .hour12, .hour12Skeleton:
+      // h/j: 1–12. Width 1: at least 1 digit; width 2+: padded to 2.
       let h = fields.hour % 12 == 0 ? 12 : fields.hour % 12
       return localizeDigits(pad(h, width: max(width, 1), min: width >= 2 ? 2 : 1))
     case .hour24:
@@ -483,10 +495,20 @@ struct PatternFormatter {
         return "dayOfWeek"
       case .month, .standAloneMonth:
         return "month"
+      case .hour12, .hour12Skeleton:
+        return "hour12"
       default:
         return field.rawValue
       }
     }
+
+    /// The field classes whose output is a NAME (day of week, month, era, day
+    /// period). A name field takes the skeleton's width outright in the width
+    /// adjustment; the other (numeric and quarter) classes take the max of the
+    /// skeleton and pattern widths. The quarter is not a name class: the skeleton
+    /// "yQ" (Q width 1) matches "yQQQ" (Q width 3) and ICU keeps the pattern's
+    /// width 3 ("Q1"), so Q widens but never narrows like a numeric field.
+    static let nameClasses: Set<String> = ["dayOfWeek", "month", "G", "a", "b", "B"]
 
     /// The set of field CLASSES present (order-independent), for the
     /// field-set comparison.
@@ -615,10 +637,11 @@ struct PatternFormatter {
       return names.count >= absolute + 1 ? names[absolute].abbreviated : String(dowFromFirst)
     case 4:
       return names.count >= absolute + 1 ? names[absolute].wide : String(dowFromFirst)
-    case 5:
-      return names.count >= absolute + 1 ? names[absolute].narrow : String(dowFromFirst)
     default:
-      return String(dowFromFirst)
+      // Width 5 and beyond: the narrow name. CLDR data occasionally carries a
+      // weekday run wider than 5 (e.g. Norwegian "cccccc"); those cap at the
+      // narrow form rather than falling back to the number.
+      return names.count >= absolute + 1 ? names[absolute].narrow : String(dowFromFirst)
     }
   }
 
