@@ -190,23 +190,25 @@ struct PatternFormatter {
     case .dayOfWeek, .dayOfWeekStandalone:
       return formatWeekday(fields, width: width, absolute: fields.dayOfWeekAbsolute, firstDayOfWeek: firstDayOfWeek, standalone: field == .dayOfWeekStandalone)
     case .hour12:
-      // h: 1–12.
+      // h: 1–12. Width 1: at least 1 digit; width 2+: padded to 2.
       let h = fields.hour % 12 == 0 ? 12 : fields.hour % 12
-      return pad(h, width: max(width, 1), min: 1)
+      return pad(h, width: max(width, 1), min: width >= 2 ? 2 : 1)
     case .hour24:
-      // H: 0–23.
-      return pad(fields.hour, width: max(width, 1), min: 2)
+      // H: 0–23. Width 1: at least 1 digit; width 2+: padded to 2.
+      return pad(fields.hour, width: max(width, 1), min: width >= 2 ? 2 : 1)
     case .hour11:
-      // K: 0–11.
-      return pad(fields.hour % 12, width: max(width, 1), min: 1)
+      // K: 0–11. Width 1: at least 1 digit; width 2+: padded to 2.
+      return pad(fields.hour % 12, width: max(width, 1), min: width >= 2 ? 2 : 1)
     case .hour24one:
-      // k: 1–24.
+      // k: 1–24. Width 1: at least 1 digit; width 2+: padded to 2.
       let k = fields.hour == 0 ? 24 : fields.hour
-      return pad(k, width: max(width, 1), min: 1)
+      return pad(k, width: max(width, 1), min: width >= 2 ? 2 : 1)
     case .minute:
-      return pad(fields.minute, width: max(width, 1), min: 2)
+      // m: 0–59. Width 1: at least 1 digit; width 2+: padded to 2.
+      return pad(fields.minute, width: max(width, 1), min: width >= 2 ? 2 : 1)
     case .second:
-      return pad(fields.second, width: max(width, 1), min: 2)
+      // s: 0–59. Width 1: at least 1 digit; width 2+: padded to 2.
+      return pad(fields.second, width: max(width, 1), min: width >= 2 ? 2 : 1)
     case .fractionalSecond:
       // S: fractional seconds. Width is the number of digits.
       let frac = String(fields.nanosecond).padding(toLength: 9, withPad: "0", startingAt: 0)

@@ -99,19 +99,24 @@ final class PatternTests: XCTestCase {
   }
 
   func testHourLetters() {
-    // h: 1–12; H: 0–23; K: 0–11; k: 1–24.
+    // h: 1–12; H: 0–23; K: 0–11; k: 1–24. Width 1: at least 1 digit; width
+    // 2+: padded to 2.
     XCTAssertEqual(format("h", year: 2024, month: 1, day: 1, hour: 0), "12")
     XCTAssertEqual(format("h", year: 2024, month: 1, day: 1, hour: 13), "1")
-    XCTAssertEqual(format("H", year: 2024, month: 1, day: 1, hour: 0), "00")
+    XCTAssertEqual(format("H", year: 2024, month: 1, day: 1, hour: 0), "0")
+    XCTAssertEqual(format("HH", year: 2024, month: 1, day: 1, hour: 0), "00")
     XCTAssertEqual(format("H", year: 2024, month: 1, day: 1, hour: 13), "13")
     XCTAssertEqual(format("K", year: 2024, month: 1, day: 1, hour: 13), "1")
     XCTAssertEqual(format("k", year: 2024, month: 1, day: 1, hour: 0), "24")
   }
 
   func testMinuteAndSecondLetters() {
-    // m: minute; s: second; S: fractional seconds.
-    XCTAssertEqual(format("m", year: 2024, month: 1, day: 1, minute: 5), "05")
-    XCTAssertEqual(format("s", year: 2024, month: 1, day: 1, second: 7), "07")
+    // m: minute; s: second; S: fractional seconds. Width 1: at least 1 digit;
+    // width 2+: padded to 2.
+    XCTAssertEqual(format("m", year: 2024, month: 1, day: 1, minute: 5), "5")
+    XCTAssertEqual(format("mm", year: 2024, month: 1, day: 1, minute: 5), "05")
+    XCTAssertEqual(format("s", year: 2024, month: 1, day: 1, second: 7), "7")
+    XCTAssertEqual(format("ss", year: 2024, month: 1, day: 1, second: 7), "07")
     XCTAssertEqual(format("SSS", year: 2024, month: 1, day: 1), "000")
   }
 
