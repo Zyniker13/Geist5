@@ -905,14 +905,23 @@ struct PatternFormatter {
     // covers the hour wins over an `_at` point at the same time, e.g. English
     // "morning1" 00:00–11:59 over "midnight" at 00:00).
     var selected: String?
-    // First pass: the `_from`/`_before` ranges.
+    // First pass: the `_from`/`_before` ranges. A range that wraps midnight
+    // (from > before, e.g. Hebrew night1 22:00–03:00) matches hour >= from OR
+    // hour < before.
     for (period, rule) in ruleSet {
       guard let rule = rule as? [String: Any] else { continue }
       guard let from = rule["_from"] as? String else { continue }
       let before = rule["_before"] as? String ?? "24:00"
       let fromHour = Int(from.prefix(2)) ?? 0
       let beforeHour = Int(before.prefix(2)) ?? 24
-      if hour >= fromHour && hour < beforeHour {
+      let inRange: Bool
+      if fromHour <= beforeHour {
+        inRange = hour >= fromHour && hour < beforeHour
+      } else {
+        // Wraps midnight.
+        inRange = hour >= fromHour || hour < beforeHour
+      }
+      if inRange {
         selected = period
         break
       }

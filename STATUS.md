@@ -1,7 +1,7 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 20: the time-plus-zone skeleton synthesis. When a skeleton has the zone field (`z`/`v`) and no availableFormats match (`hmz`, `Hmz`, `jmz`, `hmsz`), the matcher synthesizes a pattern: match the availableFormat for the skeleton's non-zone fields and append the zone field at the skeleton's zone width. English "12:00 AM UTC" (`hmz`), "00:00 UTC" (`Hmz`) now match. Conformance: 490973/533988 cases pass (up from 479891), expected-failures.txt 43015. check.sh green.
+- **Last done:** M3 step 21: the midnight-wrapping day-period range. A `_from`/`_before` range whose start is after its end (e.g. Hebrew night1 22:00–03:00) now matches `hour >= from OR hour < before` instead of never matching, so the Hebrew `Bh(0)` gives "12 לילה" (night) instead of "12 חצות" (midnight). Conformance: 494399/533988 cases pass (up from 490973), expected-failures.txt 39589. check.sh green.
 - **Next step:** M3 — the residual failures: the remaining synthesized skeletons (Um/Us/QH/QHm/yQGy year/quarter combinations), and the fa/th Persian/Buddhist calendars. Done when every fixture passes.
 - **Blocked on:** nothing.
 
