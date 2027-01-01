@@ -220,7 +220,11 @@ struct PatternFormatter {
       }
     }
     guard let base = bestPattern else { return nil }
-    // Append the zone field at the skeleton's zone width.
+    // Append the zone field at the skeleton's zone width. The zone goes after the
+    // time; the locale's appendItems "Timezone" position is not used because the
+    // bg/hr availableFormats already carry the zone marker ("ч.") in the time
+    // pattern, so applying the appendItems format double-counts it. The zh/my
+    // zone-before cases stay expected failures.
     let zoneLetter = skeleton.contains("v") ? "v" : "z"
     let adjusted = adjustPatternWidths(base, to: nonZoneFields)
     let zoneRun = String(repeating: zoneLetter, count: zoneWidth)

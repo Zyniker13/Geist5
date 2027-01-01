@@ -2,8 +2,8 @@
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
 - **Last done:** M3 step 29: the `v` field's generic-name resolution confirmed. ICU's `v` field is the generic non-location format (the en `America_Eastern` metazone gives "ET", its generic short, not "EST" its standard); the `formatSpecificZone` keeps the generic-name logic. An attempt to resolve the metazone standard/daylight name by DST type (for the hi `India` metazone's "IST") regressed the en/ar `v` cases and was reverted. Conformance: 504697/533988 cases pass (up from 504685, +12 el Etc/UTC Hmv), expected-failures.txt 29291. check.sh green.
-- **Attempted and reverted:** the Um/Us/QH/QHm synthesized skeletons via the locale's `dateTimeFormats` join (regresses sw/pt/id/da, `docs/decisions/0003`); the `v` field's metazone standard/daylight resolution (regresses en/ar `v`, the `v` field is the generic name).
-- **Next step:** M3 — the residual failures: the fa/th Persian/Buddhist calendars (14537 cases), the Um/Us/QH/QHm skeletons (blocked on the `dateTimeFormats` divergence), the `Hmz`/`jmz` 24-hour zone skeletons (hour width 2), and the remaining scattered cases. Done when every fixture passes.
+- **Attempted and reverted:** the Um/Us/QH/QHm synthesized skeletons via the locale's `dateTimeFormats` join (regresses sw/pt/id/da, `docs/decisions/0003`); the `v` field's metazone standard/daylight resolution (regresses en/ar `v`, the `v` field is the generic name); the zone skeletons' `appendItems` "Timezone" position (fixes zh/my zone-before but double-counts the bg "ч." marker and breaks hr's parenthesized form — the bg/hr `availableFormats` already carry the zone marker in the time pattern).
+- **Next step:** M3 — the residual failures: the fa/th Persian/Buddhist calendars (14537 cases), the Um/Us/QH/QHm skeletons (blocked on the `dateTimeFormats` divergence), the `Hmz`/`jmz` 24-hour zone skeletons (hour width 2), the zh/my zone-before skeletons, and the remaining scattered cases. Done when every fixture passes.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer
