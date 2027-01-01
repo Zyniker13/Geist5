@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 17: the `j` skeleton hour cycle is locale-aware. The `j` field (and the `jm`/`jms`/`jmv`/`jmz` skeletons) is the hour in the locale's preferred cycle: a 24-hour-preference locale (its time format uses "H") matches the `H` (hour24) availableFormats and formats "00:00"; a 12-hour locale matches the `h` (hour12) ones and formats "12:00 AM". The root locale synthesizes its cycle from English (12-hour). Conformance: 473003/533988 cases pass (up from 465379), expected-failures.txt 60985. check.sh green.
-- **Next step:** M3 — the residual failures: the synthesized skeletons ICU's DateTimePatternGenerator produces with no availableFormats match (Um/Us/QH/QHm/yQGy/hmz/Hmz/jmz), the `EE` skeleton's format-vs-standalone weekday, and the fa/th Persian/Buddhist calendars. Done when every fixture passes.
+- **Last done:** M3 step 18: the `EE` skeleton's format-vs-standalone weekday. The skeleton matcher now records whether the skeleton's day-of-week field is the FORMAT form (`E`, no numeric form) or the stand-alone form (`c`, numeric at widths 1–2); for an `E` skeleton it keeps a matched `ccc` pattern at width ≥ 3 so it stays a name ("Thu") instead of collapsing to the `c` numeric form ("5"). Conformance: 476111/533988 cases pass (up from 473003), expected-failures.txt 57877. check.sh green.
+- **Next step:** M3 — the residual failures: the synthesized skeletons ICU's DateTimePatternGenerator produces with no availableFormats match (Um/Us/QH/QHm/yQGy/hmz/Hmz/jmz), and the fa/th Persian/Buddhist calendars. Done when every fixture passes.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer

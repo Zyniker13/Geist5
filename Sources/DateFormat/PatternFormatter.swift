@@ -180,8 +180,16 @@ struct PatternFormatter {
         if let targetWidth = target.classWidths[cls] {
           let width: Int
           if SkeletonSkeletonFields.nameClasses.contains(cls) {
-            // Name field: the skeleton's width outright.
-            width = targetWidth
+            // Name field: the skeleton's width outright. But the standalone day
+            // of week (`c`) has a numeric form at widths 1–2; when the skeleton
+            // asked for the FORMAT day of week (`E`, which has no numeric form),
+            // keep the width at least 3 so a matched `ccc` pattern stays a name
+            // rather than collapsing to the `c` numeric form.
+            if cls == "dayOfWeek" && target.skeletonDayOfWeekIsFormat {
+              width = max(targetWidth, 3)
+            } else {
+              width = targetWidth
+            }
           } else {
             // Numeric field: the max of the skeleton and pattern widths.
             width = max(targetWidth, patternWidth)
@@ -566,6 +574,11 @@ struct PatternFormatter {
     /// Whether the locale prefers the 24-hour cycle (its time format uses "H").
     /// The `j` skeleton field maps to the hour24 class for such a locale.
     var prefers24Hour: Bool = false
+    /// Whether the skeleton's day-of-week field is the FORMAT form (`E`), which
+    /// has no numeric form, rather than the stand-alone form (`c`), whose widths
+    /// 1–2 are the number. Used to keep a matched `ccc` pattern a name for an `E`
+    /// skeleton.
+    var skeletonDayOfWeekIsFormat: Bool = false
 
     init(_ skeleton: String, prefers24Hour: Bool = false) {
       self.prefers24Hour = prefers24Hour
@@ -591,6 +604,9 @@ struct PatternFormatter {
       }
       self.fieldSet = fields
       self.widths = widths
+      // The skeleton's day-of-week field is the FORMAT form (`E`) when it contains
+      // `E` (not `c`).
+      self.skeletonDayOfWeekIsFormat = fields.contains(.dayOfWeek)
     }
 
     /// The field class a field belongs to for skeleton matching. ICU's
