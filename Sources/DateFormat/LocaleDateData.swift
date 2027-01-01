@@ -153,6 +153,9 @@ enum LocaleDateResolver {
     // M2: the day-period names (am/pm), wide and narrow.
     let dayPeriods = gregorian["dayPeriods"] as? [String: Any]
     let dayPeriodNames = dayPeriodNames(from: dayPeriods)
+    // M2: the era names (AD/BC), wide, abbreviated, and narrow.
+    let eras = gregorian["eras"] as? [String: Any]
+    let eraNames = eraNames(from: eras)
     // M2: the date/time style patterns, skeletons, and the atTime combining
     // patterns.
     let dateFormats = gregorian["dateFormats"] as? [String: String] ?? [:]
@@ -167,6 +170,7 @@ enum LocaleDateResolver {
       quarterNames: formatQuarterNames,
       standAloneQuarterNames: standAloneQuarterNames,
       dayPeriodNames: dayPeriodNames,
+      eraNames: eraNames,
       dateFormats: dateFormats,
       timeFormats: timeFormats,
       dateTimeFormats: dateTimeFormats,
@@ -224,6 +228,30 @@ enum LocaleDateResolver {
       narrow: narrow["pm"] ?? "p"
     )
     return (am: am, pm: pm)
+  }
+
+  /// The era names (AD/BC) from a locale's eras data. The wide (eraNames),
+  /// abbreviated (eraAbbr), and narrow (eraNarrow) forms of era 0 (BC) and
+  /// era 1 (AD).
+  private static func eraNames(from eras: [String: Any]?) -> (ad: PatternFormatter.Name, bc: PatternFormatter.Name) {
+    guard let eras = eras,
+      let eraNames = eras["eraNames"] as? [String: String],
+      let eraAbbr = eras["eraAbbr"] as? [String: String],
+      let eraNarrow = eras["eraNarrow"] as? [String: String]
+    else {
+      return LocaleDateData.english.eraNames
+    }
+    let ad = PatternFormatter.Name(
+      wide: eraNames["1"] ?? "Anno Domini",
+      abbreviated: eraAbbr["1"] ?? "AD",
+      narrow: eraNarrow["1"] ?? "A"
+    )
+    let bc = PatternFormatter.Name(
+      wide: eraNames["0"] ?? "Before Christ",
+      abbreviated: eraAbbr["0"] ?? "BC",
+      narrow: eraNarrow["0"] ?? "B"
+    )
+    return (ad: ad, bc: bc)
   }
 
   /// The month names (wide, abbreviated, narrow) from a locale's months data.

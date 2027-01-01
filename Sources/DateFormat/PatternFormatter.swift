@@ -161,9 +161,9 @@ struct PatternFormatter {
   private func formatField(_ field: DateField, width: Int, fields: CalendarFields) -> String {
     switch field {
     case .era:
-      // G: the era name. Width 1–3: abbreviated; 4: wide; 5: narrow.
-      let era = fields.era == 1 ? "AD" : "BC"
-      return padOrName(era, width: width, wide: era)
+      // G: the era name. Width 1–3: abbreviated; 4: wide; 5: narrow. The
+      // locale's era names from the CLDR data.
+      return formatEra(fields.era, width: width)
     case .year:
       // y: the year. Width 1: at least 2 digits (no padding beyond); 2: the
       // abbreviated year (last 2 digits); 3–4: the full year padded to 4;
@@ -346,6 +346,22 @@ struct PatternFormatter {
     }
   }
 
+  /// Format an era (AD/BC) with its width. Width 1–3: the abbreviated name;
+  /// 4: the wide name; 5: the narrow name. The locale's era names from the
+  /// CLDR data.
+  private func formatEra(_ era: Int, width: Int) -> String {
+    let names = localeData.eraNames
+    // era 0 = BC, era 1 = AD.
+    switch width {
+    case 4:
+      return era == 1 ? names.ad.wide : names.bc.wide
+    case 5:
+      return era == 1 ? names.ad.narrow : names.bc.narrow
+    default:
+      return era == 1 ? names.ad.abbreviated : names.bc.abbreviated
+    }
+  }
+
   /// Format a day period (am/pm) with its width. Width 1–3: the abbreviated
   /// form; 4: the wide form; 5: the narrow form. The locale's day-period
   /// names.
@@ -451,6 +467,8 @@ struct LocaleDateData {
   let standAloneQuarterNames: [PatternFormatter.Name]
   /// The day-period names (am/pm), wide and narrow.
   let dayPeriodNames: (am: PatternFormatter.Name, pm: PatternFormatter.Name)
+  /// The era names (AD/BC), wide, abbreviated, and narrow.
+  let eraNames: (ad: PatternFormatter.Name, bc: PatternFormatter.Name)
   /// The date style patterns (full, long, medium, short), keyed by style.
   let dateFormats: [String: String]
   /// The time style patterns (full, long, medium, short), keyed by style.
@@ -523,6 +541,10 @@ struct LocaleDateData {
     dayPeriodNames: (
       am: .init(wide: "AM", abbreviated: "AM", narrow: "a"),
       pm: .init(wide: "PM", abbreviated: "PM", narrow: "p")
+    ),
+    eraNames: (
+      ad: .init(wide: "Anno Domini", abbreviated: "AD", narrow: "A"),
+      bc: .init(wide: "Before Christ", abbreviated: "BC", narrow: "B")
     ),
     dateFormats: [
       "full": "EEEE, MMMM d, y",
@@ -606,6 +628,10 @@ struct LocaleDateData {
     dayPeriodNames: (
       am: .init(wide: "AM", abbreviated: "AM", narrow: "AM"),
       pm: .init(wide: "PM", abbreviated: "PM", narrow: "PM")
+    ),
+    eraNames: (
+      ad: .init(wide: "Anno Domini", abbreviated: "AD", narrow: "A"),
+      bc: .init(wide: "Before Christ", abbreviated: "BC", narrow: "B")
     ),
     dateFormats: [
       "full": "EEEE, MMMM d, y",
