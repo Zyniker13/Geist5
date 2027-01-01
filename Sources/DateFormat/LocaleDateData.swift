@@ -166,6 +166,9 @@ enum LocaleDateResolver {
     let timeFormats = gregorian["timeFormats"] as? [String: String] ?? [:]
     let dateTimeFormats = gregorian["dateTimeFormats"] as? [String: Any]
     let atTime = gregorian["dateTimeFormats-atTime"] as? [String: Any]
+    // M3: the date field display names ("quarter", "Quartal", …), for the
+    // synthesized year/quarter skeletons.
+    let dateFields = entry["dateFields"] as? [String: Any]
     return LocaleDateData(
       monthNames: formatMonthNames,
       dayNames: formatDayNames,
@@ -182,7 +185,8 @@ enum LocaleDateResolver {
       dateFormats: dateFormats,
       timeFormats: timeFormats,
       dateTimeFormats: dateTimeFormats,
-      atTime: atTime
+      atTime: atTime,
+      dateFields: dateFields
     )
   }
 

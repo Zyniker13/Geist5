@@ -251,10 +251,14 @@ struct PatternFormatter {
       let yearStr = String(repeating: "y", count: yearWidth)
       let eraStr = String(repeating: "G", count: eraWidth)
       let quarterStr = String(repeating: "Q", count: quarterWidth)
-      // The en locale uses "y G (quarter: Q)"; the literal text "(quarter: " and
-      // ")" must be quoted so the parser treats them as literals, not fields.
-      let pattern = "\(yearStr) \(eraStr) '(quarter: \(quarterStr))'"
-      return formatPattern(pattern, fields: fields)
+      // The literal text is the locale's quarter display name ("quarter",
+      // "Quartal", "trimestre", …), quoted so the parser treats it as a literal
+      // (the word contains 'a', a field letter); the quarter field Q itself stays
+      // unquoted so it is formatted.
+      let quarterWord = localeData.dateFields?["fields"] as? [String: Any]
+      let quarterName = (quarterWord?["quarter"] as? [String: Any])?["displayName"] as? String ?? "quarter"
+      let built = "\(yearStr) \(eraStr) " + "'(\(quarterName): '" + quarterStr + "')'"
+      return formatPattern(built, fields: fields)
     }
 
     // Um/Ums/Us: year + time. The en pattern is "y, m" or "y, H:mm" or "y, s".
@@ -1148,6 +1152,10 @@ struct LocaleDateData {
   let dateTimeFormats: [String: Any]?
   /// The atTime combining patterns (standard and alternate), keyed by style.
   let atTime: [String: Any]?
+  /// The date field display names ("quarter", "Quartal", …), read from the
+  /// generated CLDR tables (`dateFields.json`). Used by the synthesized
+  /// year/quarter skeletons (M3).
+  let dateFields: [String: Any]?
 
   /// The English date data (the fallback until the locale tables are wired).
   static let english = LocaleDateData(
@@ -1234,7 +1242,8 @@ struct LocaleDateData {
       "short": "h:mm a",
     ],
     dateTimeFormats: nil,
-    atTime: nil
+    atTime: nil,
+    dateFields: nil
   )
 
   /// The 'root' locale's date data. The root locale is not a real locale; ICU
@@ -1325,6 +1334,7 @@ struct LocaleDateData {
       "short": "h:mm a",
     ],
     dateTimeFormats: nil,
-    atTime: nil
+    atTime: nil,
+    dateFields: nil
   )
 }

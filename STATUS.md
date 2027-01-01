@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 22: the year/quarter skeleton synthesis. When a skeleton is a year/quarter combination (`Um`, `Ums`, `Us`, `QH`, `QHm`, `yQGy`) and no availableFormats match, the matcher synthesizes a pattern: a date part (year or quarter) and a time part (hour/minute/second) combined with a comma, or the era-quarter form "y G (quarter: Q)". English "1970, 0" (`Um`), "1, 00" (`QH`), "1970 AD (quarter: 1)" (`yQGy`) now match. Conformance: 499242/533988 cases pass (up from 494399), expected-failures.txt 34746. check.sh green.
-- **Next step:** M3 — the residual failures: the fa/th Persian/Buddhist calendars (14790 cases) and the remaining scattered skeleton/dateTimeStyle cases. Done when every fixture passes.
+- **Last done:** M3 step 23: the yQGy skeleton's localized quarter word. The synthesized year/quarter skeleton's literal is now the locale's quarter display name from `dateFields.json` ("quarter" en, "Quartal" de, "trimestre" fr, "四半期" ja), so German "1970 n. Chr. (Quartal: 1)" and French "1970 ap. J.-C. (trimestre: 1)" match. `LocaleDateData` now carries the `dateFields` table. Conformance: 501426/533988 cases pass (up from 499242), expected-failures.txt 32562. check.sh green.
+- **Next step:** M3 — the residual failures: the fa/th Persian/Buddhist calendars (14537 cases), the Um/Us/QH/QHm skeletons for non-en locales (the comma separator and time-part widths vary), and the remaining scattered skeleton/dateTimeStyle cases. Done when every fixture passes.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer
