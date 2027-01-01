@@ -1,8 +1,8 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 25: the skeleton matcher keeps the matched availableFormat's field width when the skeleton's field width equals the matched key's field width. This stops a pattern like the Japanese "M月" (month + the literal 月, whose month name already ends in 月) from being widened to "MMM月" and doubling the 月 — the ja/zh `LLL`/`MMMdd` skeletons now match. Conformance: 502557/533988 cases pass (up from 501510), expected-failures.txt 31431. check.sh green.
-- **Next step:** M3 — the residual failures: the fa/th Persian/Buddhist calendars (14537 cases), the Um/Us/QH/QHm skeletons for non-en locales (the comma separator and time-part widths vary), the ja `LLLL` month doubling, and the remaining scattered cases. Done when every fixture passes.
+- **Last done:** M3 step 26: the skeleton matcher's numeric/non-numeric mismatch rule. ICU's `adjustFieldTypes` keeps the found pattern's field length when the pattern field and the skeleton field disagree on whether they are numeric (a numeric pattern field matched by a non-numeric skeleton field, or vice versa); the standalone day of week (`c`/`e`) is exempt. This stops the Japanese "M月" pattern (numeric M at width 1) from being widened to the `LLLL` skeleton's width 4 and doubling the 月 — ja/zh `LLLL` now match. Conformance: 502641/533988 cases pass (up from 502557), expected-failures.txt 31347. check.sh green.
+- **Next step:** M3 — the residual failures: the fa/th Persian/Buddhist calendars (14537 cases), the Um/Us/QH/QHm skeletons for non-en locales (the comma separator and time-part widths vary), and the remaining scattered cases. Done when every fixture passes.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer

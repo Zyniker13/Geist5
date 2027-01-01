@@ -334,6 +334,18 @@ struct PatternFormatter {
         }
         if let targetWidth = target.classWidths[cls] {
           let width: Int
+          // ICU's adjustFieldTypes keeps the FOUND pattern's field length when
+          // the pattern field and the requested (skeleton) field disagree on
+          // whether they are numeric — a numeric pattern field (month/day/year
+          // width 1–2) matched by a non-numeric skeleton field (month width 3–5,
+          // the name forms), or vice versa. This stops the Japanese "M月" pattern
+          // (a numeric M at width 1) from being widened to the LLLL skeleton's
+          // width 4 and doubling the 月 literal. The standalone day of week (`c`)
+          // is exempt: ICU skips `c`/`e` in this adjustment because they have no
+          // minimum field length.
+          let patternIsNumeric = !SkeletonSkeletonFields.nameClasses.contains(cls) || patternWidth <= 2
+          let targetIsNumeric = !SkeletonSkeletonFields.nameClasses.contains(cls) || targetWidth <= 2
+          let numericMismatch = cls != "dayOfWeek" && patternIsNumeric != targetIsNumeric
           if SkeletonSkeletonFields.nameClasses.contains(cls) {
             // Name field: the skeleton's width outright. But the standalone day
             // of week (`c`) has a numeric form at widths 1–2; when the skeleton
@@ -342,6 +354,10 @@ struct PatternFormatter {
             // rather than collapsing to the `c` numeric form.
             if cls == "dayOfWeek" && target.skeletonDayOfWeekIsFormat {
               width = max(targetWidth, 3)
+            } else if numericMismatch {
+              // ICU keeps the found pattern's field length on a numeric/non-
+              // numeric mismatch between the pattern field and the skeleton field.
+              width = patternWidth
             } else if let matched = matchedKeyFields,
                       matched.classWidths[cls] == targetWidth {
               // ICU's adjustFieldTypes keeps the FOUND pattern's field length
