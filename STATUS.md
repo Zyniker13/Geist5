@@ -1,7 +1,7 @@
 # Status
 
 - **Current milestone:** M3 (Time zone names) — in progress (started from M2).
-- **Last done:** M3 step 26: the skeleton matcher's numeric/non-numeric mismatch rule. ICU's `adjustFieldTypes` keeps the found pattern's field length when the pattern field and the skeleton field disagree on whether they are numeric (a numeric pattern field matched by a non-numeric skeleton field, or vice versa); the standalone day of week (`c`/`e`) is exempt. This stops the Japanese "M月" pattern (numeric M at width 1) from being widened to the `LLLL` skeleton's width 4 and doubling the 月 — ja/zh `LLLL` now match. Conformance: 502641/533988 cases pass (up from 502557), expected-failures.txt 31347. check.sh green.
+- **Last done:** M3 step 27: the localized GMT offset's direction marks. `formatGMTOffset` now parses the locale's `hourFormat` half like ICU's `parseOffsetPattern`: the sign, ":", and the direction marks (U+200E/U+200F) that the Hebrew and Arabic hourFormats carry are literal text kept in the output. The short form (width 1–3) shows the minutes only when non-zero and drops the trailing direction mark; the long form (width 4+) keeps it. Hebrew "GMT-05:00‎‎" (long) and "GMT-5‎" (short) now match. Conformance: 503341/533988 cases pass (up from 502641), expected-failures.txt 30647. check.sh green.
 - **Next step:** M3 — the residual failures: the fa/th Persian/Buddhist calendars (14537 cases), the Um/Us/QH/QHm skeletons for non-en locales (the comma separator and time-part widths vary), and the remaining scattered cases. Done when every fixture passes.
 - **Blocked on:** nothing.
 

@@ -700,49 +700,77 @@ struct PatternFormatter {
   /// the short form (width 1–3) leaves the hours unpadded and omits zero minutes
   /// ("GMT-5").
   private func formatGMTOffset(_ offsetSeconds: Int, long: Bool = false) -> String {
-    // The locale's hourFormat is "+HH:mm;−HH:mm" (positive;negative). The negative
-    // half's characters before the "HH" placeholder are the sign to print for a
-    // negative offset (e.g. "−", " -", "-"); the separator between the hour and
-    // minute placeholders (":" or ".") is used for a non-zero minute.
+    // The locale's hourFormat is "+HH:mm;−HH:mm" (positive;negative). Each half is
+    // parsed like ICU's TimeZoneFormat::parseOffsetPattern into a sequence of text
+    // and time fields: "H" is the hour, "m" the minute, "s" the second, and every
+    // other character (the sign, the ":", the direction marks U+200E/U+200F that
+    // Hebrew and Arabic hourFormats carry) is literal text kept in the output. The
+    // long form (width 4+) always shows the minutes; the short form (width 1–3)
+    // omits a zero minute and a zero second.
     let hourFormat = (localeData.timeZoneNames?["hourFormat"] as? String) ?? "+HH:mm;-HH:mm"
     let halves = hourFormat.split(separator: ";", maxSplits: 1).map(String.init)
     let positiveHalf = halves[0]
     let negativeHalf = halves.count > 1 ? halves[1] : "-HH:mm"
-    var negativeSign = ""
-    for ch in negativeHalf {
-      if ch == "H" { break }
-      negativeSign.append(ch)
-    }
-    if negativeSign.isEmpty { negativeSign = "-" }
-    // The separator: the character between the hour and minute placeholders in
-    // the positive half (":" by default, "." for Danish/Finnish/Indonesian).
-    var separator = ":"
-    var seenHour = false
-    for ch in positiveHalf {
-      if ch == "H" {
-        seenHour = true
-      } else if seenHour && ch != "H" {
-        separator = String(ch)
-        break
-      }
-    }
-    let sign = offsetSeconds < 0 ? negativeSign : "+"
+    let half: Substring = offsetSeconds < 0 ? negativeHalf[...] : positiveHalf[...]
     let absOffset = abs(offsetSeconds)
     let hours = absOffset / 3600
     let minutes = (absOffset % 3600) / 60
-    // The long form (width 4+) zero-pads the hours and always shows the minutes
-    // ("GMT-05:00"); the short form (width 1–3) leaves the hours unpadded and
-    // omits zero minutes ("GMT-5").
+    let seconds = absOffset % 60
+    // Parse the half into text runs and time fields, mirroring parseOffsetPattern.
+    // The short form (width 1–3) shows the hour, and the minutes only when they
+    // are non-zero (ICU uses the hour-only pattern for a zero minute and the
+    // hour:minute pattern otherwise). A trailing direction mark such as the
+    // Hebrew/Arabic hourFormat's trailing U+200E is kept only in the long form
+    // (width 4+), which shows the whole pattern.
+    var result = ""
+    var pendingText = ""
+    var i = half.startIndex
+    while i < half.endIndex {
+      let ch = half[i]
+      switch ch {
+      case "H":
+        var j = i
+        while j < half.endIndex && half[j] == "H" { j = half.index(after: j) }
+        result += pendingText
+        pendingText = ""
+        result += long ? String(format: "%02d", hours) : "\(hours)"
+        i = j
+      case "m":
+        var j = i
+        while j < half.endIndex && half[j] == "m" { j = half.index(after: j) }
+        // The short form shows the minutes only when non-zero; the long form
+        // always shows them. When the minute is omitted, the pending text before
+        // it (the ":") is dropped too, so "GMT-5" not "GMT-5:".
+        if long || minutes != 0 {
+          result += pendingText
+          pendingText = ""
+          result += String(format: "%02d", minutes)
+        } else {
+          pendingText = ""
+        }
+        i = j
+      case "s":
+        var j = i
+        while j < half.endIndex && half[j] == "s" { j = half.index(after: j) }
+        if long || seconds != 0 {
+          result += pendingText
+          pendingText = ""
+          result += String(format: "%02d", seconds)
+        } else {
+          pendingText = ""
+        }
+        i = j
+      default:
+        pendingText.append(ch)
+        i = half.index(after: i)
+      }
+    }
+    // The long form keeps a trailing text run (the he/ar hourFormat's trailing
+    // U+200E); the short form drops it (ICU truncates at the hour field).
     if long {
-      let hourString = String(format: "%02d", hours)
-      let minuteString = String(format: "%02d", minutes)
-      return "\(sign)\(hourString)\(separator)\(minuteString)"
+      result += pendingText
     }
-    let hourString = "\(hours)"
-    if minutes == 0 {
-      return "\(sign)\(hourString)"
-    }
-    return "\(sign)\(hourString)\(separator)\(String(format: "%02d", minutes))"
+    return result
   }
 
   /// Format a year with its width.
