@@ -200,10 +200,12 @@ struct PatternFormatter {
       if c == "{" {
         if let close = combined[combined.index(after: i)...].firstIndex(of: "}") {
           let inner = String(combined[combined.index(after: i)..<close])
+          // The CLDR dateTimeFormats/atTime convention: {0} is the TIME and {1} is
+          // the DATE (e.g. en "{1} at {0}" → "date at time").
           if inner == "0" {
-            out += date
-          } else if inner == "1" {
             out += time
+          } else if inner == "1" {
+            out += date
           } else {
             out += inner
           }
