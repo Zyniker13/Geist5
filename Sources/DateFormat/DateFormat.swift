@@ -96,6 +96,22 @@ public struct DateFormat {
     return formatter.formatSkeleton(fields, skeleton: skeleton)
   }
 
+  /// Format a date/time interval [fromInstant, toInstant] (seconds since 1970
+  /// UTC) with a skeleton (M4).
+  ///
+  /// The greatest calendar field that differs between the two instants selects
+  /// the locale's interval pattern (the CLDR `intervalFormats` data); the
+  /// pattern is split into its first and second part and each part formatted
+  /// with the corresponding date. When the locale has no pattern for that
+  /// field, the locale's `intervalFormatFallback` is used with both dates
+  /// formatted with the skeleton's best pattern.
+  public func format(fromInstant: Int, toInstant: Int, skeleton: String) -> String? {
+    let formatter = IntervalFormatter(
+      localeData: dateData, locale: locale, firstDayOfWeek: firstDayOfWeek, timeZone: timeZone
+    )
+    return formatter.format(fromInstant: fromInstant, toInstant: toInstant, skeleton: skeleton)
+  }
+
   /// The time zone's offset east of UTC at an instant, from the swift-tz
   /// database. Falls back to 0 (UTC) when the zone is unknown or the database
   /// cannot be loaded.

@@ -1,0 +1,309 @@
+// IntervalFormatter.swift — Sources/DateFormat
+//
+// Formats a date/time interval (a "from" and "to" instant) for a locale, from
+// the vendored CLDR `intervalFormats` data (ROADMAP M4). The algorithm follows
+// ICU's `DateIntervalFormat` (icu4j `DateIntervalFormat.java` / ICU4C
+// `dateintervalformat.cpp`):
+//
+// 1. Find the largest calendar field that differs between the two instants
+//    (era, year, month, day, am/pm, hour, minute, second). When none differ,
+//    the interval is a single date and the from-date is formatted with the
+//    skeleton's best pattern.
+// 2. Look up the locale's interval pattern for that greatest-difference field
+//    letter (the CLDR `intervalFormats[<skeleton>][<letter>]` entry). The
+//    pattern is split into its first and second part at the first repeated
+//    pattern letter (ICU's `splitPatternInto2Part`), the first part formatted
+//    with the from-date and the second with the to-date.
+// 3. When the locale has no pattern for that field, fall back to the locale's
+//    `intervalFormatFallback` ("{0} – {1}") with both dates formatted with the
+//    skeleton's best pattern.
+//
+// The greatest-difference field letters map to the CLDR interval-pattern keys:
+// era→"G", year→"y", month→"M", day→"d", am/pm→"a", hour→"h", minute→"m",
+// second→"s".
+
+/// Formats a date/time interval for a locale, from the CLDR intervalFormats data.
+struct IntervalFormatter {
+  let localeData: LocaleDateData
+  let locale: String
+  let firstDayOfWeek: Int
+  let timeZone: String
+
+  /// Whether the locale prefers the 24-hour cycle (its time format uses "H").
+  var prefers24Hour: Bool {
+    if locale == "root" { return false }
+    let medium = localeData.timeFormats["medium"] ?? localeData.timeFormats["full"] ?? "h:mm:ss a"
+    return medium.contains("H") && !medium.contains("a")
+  }
+
+  /// The CLDR interval-pattern key for a greatest-difference calendar field.
+  /// Mirrors ICU's `DateIntervalInfo.CALENDAR_FIELD_TO_PATTERN_LETTER`.
+  static func patternLetter(for field: IntervalField) -> String {
+    switch field {
+    case .era: return "G"
+    case .year: return "y"
+    case .month: return "M"
+    case .day: return "d"
+    case .ampm: return "a"
+    case .hour: return "h"
+    case .minute: return "m"
+    case .second: return "s"
+    }
+  }
+
+  /// The greatest-difference calendar field between two instants, or nil when
+  /// the two instants are identical to the second (a single-date interval). The
+  /// order matches ICU's `formatImpl`: era, year, month, day, am/pm, hour,
+  /// minute, second. ICU collapses an interval to a single date only when ALL
+  /// these fields are equal; a time-only skeleton on the same day still breaks
+  /// on the hour/minute/second.
+  static func greatestDifference(from: CalendarFields, to: CalendarFields) -> IntervalField? {
+    if from.era != to.era { return .era }
+    if from.year != to.year { return .year }
+    if from.month != to.month { return .month }
+    if from.day != to.day { return .day }
+    if from.dayPeriod != to.dayPeriod { return .ampm }
+    if from.hour != to.hour { return .hour }
+    if from.minute != to.minute { return .minute }
+    if from.second != to.second { return .second }
+    return nil
+  }
+
+  /// Format the interval [fromInstant, toInstant] (seconds since 1970 UTC) with
+  /// the skeleton's best pattern and the locale's intervalFormats data.
+  func format(fromInstant: Int, toInstant: Int, skeleton: String) -> String {
+    let fromOffset = TimeZones.offset(zone: timeZone, at: fromInstant)
+    let toOffset = TimeZones.offset(zone: timeZone, at: toInstant)
+    let fromFields = CalendarMath.fields(
+      utcSeconds: fromInstant, offsetSeconds: fromOffset,
+      firstDayOfWeek: firstDayOfWeek, minimalDays: 1
+    )
+    let toFields = CalendarMath.fields(
+      utcSeconds: toInstant, offsetSeconds: toOffset,
+      firstDayOfWeek: firstDayOfWeek, minimalDays: 1
+    )
+
+    let formatter = PatternFormatter(
+      localeData: localeData, locale: locale, firstDayOfWeek: firstDayOfWeek,
+      timeZone: timeZone, instant: fromInstant
+    )
+
+    // 1. The largest differing field. Nil means a single date.
+    guard let field = IntervalFormatter.greatestDifference(from: fromFields, to: toFields) else {
+      // Single date: format the from-date with the skeleton's best pattern.
+      return formatter.formatSkeleton(fromFields, skeleton: skeleton)
+    }
+
+    // 2. The locale's interval pattern for this greatest-difference field.
+    let intervalFormats = (localeData.dateTimeFormats?["intervalFormats"] as? [String: Any]) ?? [:]
+    let letter = IntervalFormatter.patternLetter(for: field)
+    let skeletonPatterns = intervalFormats[skeleton] as? [String: String]
+    let intervalPattern = skeletonPatterns?[letter]
+
+    if let intervalPattern {
+      // Split the pattern into its first and second part at the first repeated
+      // pattern letter (ICU's splitPatternInto2Part), then format each part
+      // with the corresponding date.
+      let splitPoint = IntervalFormatter.splitPatternInto2Part(intervalPattern)
+      let chars = Array(intervalPattern)
+      let firstPart = String(chars[0..<splitPoint])
+      let secondPart = splitPoint < chars.count ? String(chars[splitPoint...]) : ""
+      var out = ""
+      out += formatter.formatPattern(firstPart, fields: fromFields)
+      if !secondPart.isEmpty {
+        out += formatter.formatPattern(secondPart, fields: toFields)
+      }
+      return out
+    }
+
+    // No interval pattern for this greatest-difference field. ICU's
+    // isFieldUnitIgnored: when the field is FINER (smaller) than every field in
+    // the skeleton's best pattern, the field is ignored and the interval is a
+    // single date (the from-date formatted with the skeleton's best pattern).
+    // Otherwise the locale's intervalFormatFallback is used with both dates.
+    let bestPattern = formatter.bestPatternForSkeleton(skeleton)
+    if IntervalFormatter.isFieldUnitIgnored(bestPattern, field: field) {
+      return formatter.formatSkeleton(fromFields, skeleton: skeleton)
+    }
+
+    // Fallback: the locale's intervalFormatFallback with both dates formatted
+    // with the skeleton's best pattern.
+    let fallback = (intervalFormats["intervalFormatFallback"] as? String) ?? "{0} – {1}"
+    let fromText = formatter.formatSkeleton(fromFields, skeleton: skeleton)
+    let toText = formatter.formatSkeleton(toFields, skeleton: skeleton)
+    return applyFallback(fallback, first: fromText, second: toText)
+  }
+
+  /// Whether the greatest-difference `field` is finer (smaller) than every
+  /// field in `pattern`, following ICU's `SimpleDateFormat.isFieldUnitIgnored`.
+  /// The field levels (ICU's PATTERN_CHAR_TO_LEVEL / CALENDAR_FIELD_TO_LEVEL):
+  /// G=0, y=10, M=20, d=30, a=40, h=50, m=60, s=70. The field is ignored when
+  /// its level is greater than the maximum level in the pattern (the pattern
+  /// covers only coarser fields).
+  static func isFieldUnitIgnored(_ pattern: String, field: IntervalField) -> Bool {
+    let fieldLevel: Int
+    switch field {
+    case .era: fieldLevel = 0
+    case .year: fieldLevel = 10
+    case .month: fieldLevel = 20
+    case .day: fieldLevel = 30
+    case .ampm: fieldLevel = 40
+    case .hour: fieldLevel = 50
+    case .minute: fieldLevel = 60
+    case .second: fieldLevel = 70
+    }
+    // The maximum field level in the pattern.
+    var maxLevel = -1
+    var inQuote = false
+    var i = pattern.startIndex
+    while i < pattern.endIndex {
+      let ch = pattern[i]
+      if ch == "'" {
+        let next = pattern.index(after: i)
+        if next < pattern.endIndex && pattern[next] == "'" {
+          i = pattern.index(after: next)
+        } else {
+          inQuote.toggle()
+        }
+      } else if !inQuote, let level = patternCharLevel(ch), level > maxLevel {
+        maxLevel = level
+      }
+      i = pattern.index(after: i)
+    }
+    return fieldLevel > maxLevel
+  }
+
+  /// The ICU field level of a pattern letter (PATTERN_CHAR_TO_LEVEL), or nil
+  /// for a non-pattern character. G=0, y=10, M/L=20, d/D/E=30, a=40, h/H/K=50,
+  /// m=60, s/S=70/80.
+  static func patternCharLevel(_ ch: Character) -> Int? {
+    switch ch {
+    case "G": return 0
+    case "y", "u": return 10
+    case "M", "L", "Q": return 20
+    case "d", "D", "E", "c": return 30
+    case "a", "b": return 40
+    case "h", "H", "K", "k": return 50
+    case "m": return 60
+    case "s": return 70
+    case "S": return 80
+    default: return nil
+    }
+  }
+
+  /// Apply the fallback pattern "{0} – {1}" (or the locale's variant) by
+  /// substituting {0} with the first date and {1} with the second. Quoted
+  /// literals pass through; other text passes through.
+  private func applyFallback(_ fallback: String, first: String, second: String) -> String {
+    var out = ""
+    var i = fallback.startIndex
+    while i < fallback.endIndex {
+      let c = fallback[i]
+      if c == "{" {
+        if let close = fallback[fallback.index(after: i)...].firstIndex(of: "}") {
+          let inner = String(fallback[fallback.index(after: i)..<close])
+          if inner == "0" {
+            out += first
+          } else if inner == "1" {
+            out += second
+          } else {
+            out += inner
+          }
+          i = fallback.index(after: close)
+        } else {
+          out.append(c)
+          i = fallback.index(after: i)
+        }
+      } else if c == "'" {
+        // A quoted literal: consume until the closing quote, collapsing '' to '.
+        var j = fallback.index(after: i)
+        var literal = ""
+        while j < fallback.endIndex {
+          if fallback[j] == "'" {
+            let next = fallback.index(after: j)
+            if next < fallback.endIndex && fallback[next] == "'" {
+              literal += "'"
+              j = fallback.index(after: next)
+            } else {
+              j = next
+              break
+            }
+          } else {
+            literal.append(fallback[j])
+            j = fallback.index(after: j)
+          }
+        }
+        out += literal
+        i = j
+      } else {
+        out.append(c)
+        i = fallback.index(after: i)
+      }
+    }
+    return out
+  }
+
+  /// Split an interval pattern into its first and second part at the first
+  /// repeated pattern letter, following ICU's `DateIntervalInfo.splitPatternInto2Part`.
+  /// Returns the character index where the second part begins. The algorithm
+  /// tracks runs of pattern letters (outside quotes); when a letter's run ends
+  /// and that letter has been seen before, the run is the "second part" and the
+  /// split point is the start of that run.
+  static func splitPatternInto2Part(_ pattern: String) -> Int {
+    let chars = Array(pattern)
+    var inQuote = false
+    var prevCh: Character = "\0"
+    var count = 0
+    // patternRepeated: whether a pattern letter has been seen (0 = no, 1 = yes).
+    var patternRepeated: [Character: Int] = [:]
+    var foundRepetition = false
+    var i = 0
+    while i < chars.count {
+      let ch = chars[i]
+      if ch != prevCh && count > 0 {
+        // Check the repeativeness of the previous pattern letter.
+        let repeated = patternRepeated[prevCh] ?? 0
+        if repeated == 0 {
+          patternRepeated[prevCh] = 1
+        } else {
+          foundRepetition = true
+          break
+        }
+        count = 0
+      }
+      if ch == "'" {
+        // Consecutive single quotes are a single quote literal.
+        if i + 1 < chars.count && chars[i + 1] == "'" {
+          i += 1
+        } else {
+          inQuote.toggle()
+        }
+      } else if !inQuote && ch.isLetter {
+        prevCh = ch
+        count += 1
+      }
+      i += 1
+    }
+    // Check the last pattern char: "dd MM" (no repetition), "d-d" (last char
+    // repeated), "d-d MM" (repetition found).
+    if count > 0 && !foundRepetition {
+      if (patternRepeated[prevCh] ?? 0) == 0 {
+        count = 0
+      }
+    }
+    // The split point is `i - count` (the start of the last run).
+    return i - count
+  }
+}
+
+/// The greatest-difference calendar field for an interval, in ICU's order.
+enum IntervalField {
+  case era
+  case year
+  case month
+  case day
+  case ampm
+  case hour
+  case minute
+  case second
+}

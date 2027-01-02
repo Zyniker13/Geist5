@@ -221,6 +221,38 @@ struct PatternFormatter {
     return ""
   }
 
+  /// The best pattern string for a skeleton (the availableFormat the skeleton
+  /// matches, or the skeleton's exact availableFormat), without formatting. Used
+  /// by the interval formatter's `isFieldUnitIgnored` check (M4): the interval
+  /// formatter needs the skeleton's best pattern to decide whether the
+  /// greatest-difference field is finer than every field in the pattern.
+  func bestPatternForSkeleton(_ skeleton: String) -> String {
+    let availableFormats = (localeData.dateTimeFormats?["availableFormats"] as? [String: String]) ?? [:]
+    if let pattern = availableFormats[skeleton] {
+      return pattern
+    }
+    // Field-set match: the availableFormat whose field CLASSES equal the
+    // skeleton's, closest widths, smallest key on ties.
+    let skeletonFields = SkeletonSkeletonFields(skeleton, prefers24Hour: prefers24Hour)
+    var bestKey: String?
+    var bestPattern: String?
+    var bestKeyFields: SkeletonSkeletonFields?
+    var bestDistance = Int.max
+    for (key, pattern) in availableFormats {
+      let keyFields = SkeletonSkeletonFields(key, prefers24Hour: prefers24Hour)
+      if keyFields.fieldClassSet == skeletonFields.fieldClassSet {
+        let distance = keyFields.icuDistance(to: skeletonFields)
+        if distance < bestDistance || (distance == bestDistance && key < (bestKey ?? key)) {
+          bestDistance = distance
+          bestKey = key
+          bestPattern = pattern
+          bestKeyFields = keyFields
+        }
+      }
+    }
+    return bestPattern ?? skeleton
+  }
+
   /// The locale's `timeFormats` long/full pattern that ICU registers as a base
   /// skeleton for a full time skeleton plus the zone (`hmsz`, `hmszzzz`), or nil
   /// when the locale's `timeFormats` long/full does not carry the skeleton's
@@ -757,7 +789,7 @@ struct PatternFormatter {
   }
 
   /// Format `fields` with a pattern string.
-  private func formatPattern(_ pattern: String, fields: CalendarFields) -> String {
+  func formatPattern(_ pattern: String, fields: CalendarFields) -> String {
     guard let items = try? PatternParser.parse(pattern) else { return "" }
     return format(fields, items: items)
   }
