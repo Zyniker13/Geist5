@@ -297,23 +297,20 @@ struct PatternFormatter {
         let quarterWidth = fieldClasses["Q"] ?? 1
         datePart = String(repeating: "Q", count: quarterWidth)
       }
-      // The time part: hour, minute, second.
-      var timePart = ""
-      if hasHour {
-        let hourWidth = fieldClasses["H"] ?? fieldClasses["hour12"] ?? 1
-        let hourLetter = fieldClasses["H"] != nil ? "H" : "h"
-        timePart += String(repeating: hourLetter, count: hourWidth)
-      }
-      if hasMinute {
-        let minuteWidth = fieldClasses["m"] ?? 1
-        if !timePart.isEmpty { timePart += ":" }
-        timePart += String(repeating: "m", count: minuteWidth)
-      }
-      if hasSecond {
-        let secondWidth = fieldClasses["s"] ?? 1
-        if !timePart.isEmpty { timePart += ":" }
-        timePart += String(repeating: "s", count: secondWidth)
-      }
+      // The time part: the locale's availableFormat for the time fields, which
+      // carries the locale's widths and literals (the en "ms" is "mm:ss", the
+      // fi "ms" is "m.ss", the de "H" is "HH 'Uhr'"). ICU's getBestPattern
+      // appends the found availableFormat, so the time part is the locale's
+      // availableFormat for the skeleton's time fields, not the skeleton's own
+      // widths. Pick the availableFormat whose field classes match the
+      // skeleton's time fields, preferring the closest width.
+      let timePart = synthesizeTimePart(
+        fieldClasses: fieldClasses,
+        hasHour: hasHour,
+        hasMinute: hasMinute,
+        hasSecond: hasSecond,
+        availableFormats: availableFormats
+      )
       // Combine with the locale's dateTimeFormats separator. The CLDR dateTimeFormats
       // pattern is "{1} {0}" (date then time) or "{1}, {0}" (comma) or "{1}، {0}"
       // (Arabic comma); {1} is the date and {0} the time. The en default is "{1}, {0}".
@@ -362,6 +359,95 @@ struct PatternFormatter {
       }
     }
     return ", "
+  }
+
+  /// The time part of a synthesized year/quarter skeleton, built from the
+  /// locale's availableFormats. ICU's getBestPattern appends the found
+  /// availableFormat for the skeleton's time fields, so the time part carries
+  /// the locale's widths and literals (the en "ms" is "mm:ss", the fi "ms" is
+  /// "m.ss", the de "H" is "HH 'Uhr'"), not the skeleton's own widths. Pick
+  /// the availableFormat whose field classes equal the skeleton's time fields,
+  /// preferring the closest width; fall back to the skeleton's own widths when
+  /// no availableFormat matches.
+  private func synthesizeTimePart(
+    fieldClasses: [String: Int],
+    hasHour: Bool,
+    hasMinute: Bool,
+    hasSecond: Bool,
+    availableFormats: [String: String]
+  ) -> String {
+    // The skeleton's time field classes (the set and the widths).
+    var skeletonTimeClasses: Set<String> = []
+    var skeletonTimeWidths: [String: Int] = [:]
+    if hasHour {
+      let cls = fieldClasses["H"] != nil ? "H" : "hour12"
+      skeletonTimeClasses.insert(cls)
+      skeletonTimeWidths[cls] = fieldClasses[cls] ?? 1
+    }
+    if hasMinute {
+      skeletonTimeClasses.insert("m")
+      skeletonTimeWidths["m"] = fieldClasses["m"] ?? 1
+    }
+    if hasSecond {
+      skeletonTimeClasses.insert("s")
+      skeletonTimeWidths["s"] = fieldClasses["s"] ?? 1
+    }
+    // Find the availableFormat whose field classes equal the skeleton's time
+    // classes. Prefer the one whose widths are closest; break ties by the
+    // lexicographically smallest key.
+    var bestKey: String?
+    var bestPattern: String?
+    var bestDistance = Int.max
+    for (key, pattern) in availableFormats {
+      let keyFields = SkeletonSkeletonFields(key, prefers24Hour: prefers24Hour)
+      // The availableFormat's field classes, ignoring any date fields (the
+      // year/quarter is the date part, added separately). Only consider
+      // availableFormats whose non-time fields are empty, so a weekday-carrying
+      // key like "Ehm" (dayOfWeek + hour + minute) does not match a time-only
+      // skeleton like QHm (hour + minute).
+      let keyTimeClasses = Set(keyFields.fieldClassSet.filter { ["H", "hour12", "m", "s"].contains($0) })
+      let keyNonTimeClasses = keyFields.fieldClassSet.subtracting(["H", "hour12", "m", "s"])
+      if keyTimeClasses == skeletonTimeClasses && keyNonTimeClasses.isEmpty {
+        // The width distance: the sum of the absolute width differences for
+        // the time classes.
+        var distance = 0
+        for cls in skeletonTimeClasses {
+          let skeletonWidth = skeletonTimeWidths[cls] ?? 1
+          let patternWidth = keyFields.classWidths[cls] ?? 1
+          distance += abs(skeletonWidth - patternWidth)
+        }
+        if distance < bestDistance || (distance == bestDistance && key < (bestKey ?? key)) {
+          bestDistance = distance
+          bestKey = key
+          bestPattern = pattern
+        }
+      }
+    }
+    if let pattern = bestPattern {
+      // ICU's adjustFieldTypes keeps the FOUND pattern's field length for the
+      // hour/minute/second fields (ticket #7180: without the match-length
+      // option bits, adjFieldLen = field.length()), so the availableFormat's
+      // widths are what ICU renders. Use the pattern as-is.
+      return pattern
+    }
+    // No availableFormat match: fall back to the skeleton's own widths.
+    var timePart = ""
+    if hasHour {
+      let hourWidth = fieldClasses["H"] ?? fieldClasses["hour12"] ?? 1
+      let hourLetter = fieldClasses["H"] != nil ? "H" : "h"
+      timePart += String(repeating: hourLetter, count: hourWidth)
+    }
+    if hasMinute {
+      let minuteWidth = fieldClasses["m"] ?? 1
+      if !timePart.isEmpty { timePart += ":" }
+      timePart += String(repeating: "m", count: minuteWidth)
+    }
+    if hasSecond {
+      let secondWidth = fieldClasses["s"] ?? 1
+      if !timePart.isEmpty { timePart += ":" }
+      timePart += String(repeating: "s", count: secondWidth)
+    }
+    return timePart
   }
 
   /// Replace the pattern's zone field letter (`z` or `v`) with the skeleton's, so
