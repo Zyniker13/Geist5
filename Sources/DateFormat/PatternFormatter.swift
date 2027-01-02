@@ -217,8 +217,105 @@ struct PatternFormatter {
     if let synthesized = synthesizeYearQuarter(skeleton, availableFormats: availableFormats, dateTimeFormats: localeData.dateTimeFormats, atTime: localeData.atTime, fields: fields) {
       return synthesized
     }
+    // A date+time composite skeleton (e.g. `yMdhm`, `yMdHm`) with no
+    // availableFormat match. ICU's DateTimePatternGenerator synthesizes these by
+    // combining the date part's best pattern and the time part's best pattern with
+    // the locale's dateTimeFormats combining pattern. Verified (ICU4C 79.1):
+    // en getBestPattern("yMdhm") = "M/d/y, h:mm a" (the en yMd "M/d/y" + the en
+    // dateTimeFormats short "{1}, {0}" + the en hm "h:mm a").
+    if let synthesized = synthesizeDateTime(skeleton, availableFormats: availableFormats, fields: fields) {
+      return synthesized
+    }
     // Fallback: no match. Return the empty string (an expected failure).
     return ""
+  }
+
+  /// Synthesize a pattern for a date+time composite skeleton (`yMdhm`, `yMdHm`,
+  /// `yMMMdHm`, …) with no availableFormat match: split the skeleton into its date
+  /// fields and time fields, get each part's best pattern, and combine them with
+  /// the locale's dateTimeFormats combining pattern (the short form, matching
+  /// ICU's getBestPattern for date+time composites). Returns nil when the skeleton
+  /// is not a date+time composite (no date field or no time field) or either part
+  /// has no best pattern.
+  private func synthesizeDateTime(
+    _ skeleton: String,
+    availableFormats: [String: String],
+    fields: CalendarFields
+  ) -> String? {
+    // Split the skeleton into the date skeleton and the time skeleton, preserving
+    // each field's width.
+    var dateSkeleton = ""
+    var timeSkeleton = ""
+    var hasDate = false
+    var hasTime = false
+    var i = skeleton.startIndex
+    while i < skeleton.endIndex {
+      let c = skeleton[i]
+      guard c.isLetter, let field = DateField(rawValue: String(c)) else {
+        i = skeleton.index(after: i)
+        continue
+      }
+      var width = 0
+      var runEnd = i
+      while runEnd < skeleton.endIndex && skeleton[runEnd] == c {
+        width += 1
+        runEnd = skeleton.index(after: runEnd)
+      }
+      let run = String(repeating: c, count: width)
+      if PatternFormatter.isDateField(field) {
+        dateSkeleton += run
+        hasDate = true
+      } else if PatternFormatter.isTimeField(field) {
+        timeSkeleton += run
+        hasTime = true
+      }
+      i = runEnd
+    }
+    guard hasDate, hasTime else { return nil }
+    // The date part's best pattern and the time part's best pattern.
+    let datePattern = bestPatternForSkeleton(dateSkeleton)
+    let timePattern = bestPatternForSkeleton(timeSkeleton)
+    guard !datePattern.isEmpty, !timePattern.isEmpty else { return nil }
+    // Combine with the locale's dateTimeFormats combining pattern (the short
+    // form, matching ICU's getBestPattern for date+time composites). The CLDR
+    // dateTimeFormats convention: {0} is the TIME and {1} is the DATE.
+    guard let dateTimeFormats = localeData.dateTimeFormats,
+      let combining = dateTimeFormats["short"] as? String
+    else {
+      return nil
+    }
+    let combined = combining
+      .replacingOccurrences(of: "{1}", with: datePattern)
+      .replacingOccurrences(of: "{0}", with: timePattern)
+    return formatPattern(combined, fields: fields)
+  }
+
+  /// Whether a field is a DATE field (era, year, quarter, month, week, day,
+  /// day-of-year, day-of-week), used to split a date+time composite skeleton.
+  static func isDateField(_ field: DateField) -> Bool {
+    switch field {
+    case .era, .year, .yearOfWeekBased, .yearSkeleton, .quarter, .month,
+         .standAloneMonth, .weekOfYear, .weekOfMonth, .dayOfYear, .dayOfMonth,
+         .dayOfWeek, .dayOfWeekStandalone:
+      return true
+    default:
+      return false
+    }
+  }
+
+  /// Whether a field is a TIME field (hour cycles, minute, second, fractional
+  /// second, day period, zone), used to split a date+time composite skeleton.
+  static func isTimeField(_ field: DateField) -> Bool {
+    switch field {
+    case .hour12, .hour24, .hour11, .hour24one, .hour12Skeleton, .minute,
+         .second, .fractionalSecond, .dayPeriod, .dayPeriodStandAlone,
+         .flexibleDayPeriod, .zoneGenericLocation, .zoneSpecific,
+         .localizedGMTOffset, .localizedGMTOffsetInline, .zoneExemplarLocation,
+         .iso8601Basic, .iso8601Extended:
+      return true
+    default:
+      return false
+    }
   }
 
   /// The best pattern string for a skeleton (the availableFormat the skeleton
@@ -404,6 +501,14 @@ struct PatternFormatter {
     let hasHour = fieldClasses["H"] != nil || fieldClasses["hour12"] != nil
     let hasMinute = fieldClasses["m"] != nil
     let hasSecond = fieldClasses["s"] != nil
+    // The date part must be PURELY year/quarter/era. A skeleton that also carries
+    // a month, day, week, or day-of-year field (e.g. `yMdhm`, `yMdHm`) is a
+    // date+time composite that `synthesizeDateTime` handles, not a year/quarter +
+    // time skeleton. Verified (ICU4C 79.1): en getBestPattern("yMdhm") =
+    // "M/d/y, h:mm a" (the full date+time), not "y, h:mm" (year + time).
+    let hasOtherDateField = fieldClasses["month"] != nil || fieldClasses["d"] != nil
+      || fieldClasses["dayOfWeek"] != nil || fieldClasses["w"] != nil || fieldClasses["W"] != nil
+      || fieldClasses["D"] != nil || fieldClasses["L"] != nil
 
     // yQGy: year + era + quarter, all date fields. ICU's getBestPattern builds
     // it as the locale's "Gy" availableFormat pattern plus " ('<quarter>': Q)":
@@ -426,7 +531,7 @@ struct PatternFormatter {
 
     // Um/Ums/Us: year + time. The en pattern is "y, m" or "y, H:mm" or "y, s".
     // QH/QHm: quarter + time. The en pattern is "Q, H" or "Q, H:mm".
-    if (hasYear || hasQuarter) && (hasHour || hasMinute || hasSecond) {
+    if (hasYear || hasQuarter) && (hasHour || hasMinute || hasSecond) && !hasOtherDateField {
       // The date part: year or quarter. The year uses the locale's `y` availableFormat
       // (the ja "y年", zh "y年", ko "y년" carry the year suffix); the quarter is "Q".
       let datePart: String
