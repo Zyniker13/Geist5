@@ -153,6 +153,18 @@ enum TimeZones {
     return z.localTime(at: Int64(instant)).offset
   }
 
+  /// Whether the zone uses standard time around an instant, per ICU's `useStandard`
+  /// check in `tzgnames.cpp` `formatGenericNonLocationName`: true when no DST transition
+  /// falls within 184 days (`kDstCheckRange`) before or after the instant. The `v` field
+  /// uses the metazone standard name when this is true and the generic name otherwise.
+  static func usesStandardTime(zone: String, at instant: Int) -> Bool {
+    guard let z = database?.zone(named: zone) else { return true }
+    let i = Int64(instant)
+    let range: Int64 = 184 * 86400
+    let near = z.transitions(inRange: i - range, to: i + range)
+    return !near.contains { $0.isDST }
+  }
+
   /// Whether the zone is in daylight saving time at an instant.
   static func isDST(zone: String, at instant: Int) -> Bool {
     guard let z = database?.zone(named: zone) else { return false }

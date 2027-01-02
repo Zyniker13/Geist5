@@ -967,30 +967,39 @@ struct PatternFormatter {
     return localizedGMT(long: useLong)
   }
 
-  /// The specific/exemplar time zone name (`v`): the metazone generic short
-  /// name, the zone's long generic name, the exemplar city with the region
-  /// format, or the localized GMT. Width 1 is the generic short non-location
-  /// format; width 4 is the generic long. ICU's `v` field is the generic
-  /// non-location format (the en `America_Eastern` metazone gives "ET", its
-  /// generic short, not "EST" its standard).
+  /// The specific/exemplar time zone name (`v`): ICU's generic non-location format. Per
+  /// `tzgnames.cpp` `formatGenericNonLocationName`, when the zone's metazone is known at the
+  /// instant, ICU uses the metazone STANDARD name when the zone uses standard time around the
+  /// instant (`useStandard`: no DST transition within 184 days), else the metazone GENERIC name,
+  /// rejecting a standard that equals the generic; it falls back to the generic location name
+  /// (the country with the region format, else the exemplar city) and then the localized GMT.
+  /// Width 1 uses the short forms, width 4 the long forms.
   private func formatSpecificZone(width: Int) -> String {
     let tzNames = localeData.timeZoneNames
     let metazoneTable = tzNames?["metazone"] as? [String: Any]
-    // The metazone's generic name. Width 1 uses the short generic (e.g. "ET" for
-    // America_Eastern); width 4 uses the long generic. ICU's `v` field is the
-    // generic non-location format.
     let useLong = width >= 4
+    let isDST = TimeZones.isDST(zone: timeZone, at: instant)
     if let metazoneName = TimeZones.metazone(for: timeZone, at: instant),
       let metazone = metazoneTable?[metazoneName] as? [String: Any]
     {
       let section = useLong ? (metazone["long"] as? [String: Any]) : (metazone["short"] as? [String: Any])
-      if let generic = section?["generic"] as? String {
+      let generic = section?["generic"] as? String
+      // ICU's useStandard: the zone uses standard time around the instant when no DST
+      // transition falls within 184 days. Then the standard name is used (unless it equals
+      // the generic, a CLDR data quirk ICU rejects); otherwise the generic name is used.
+      if TimeZones.usesStandardTime(zone: timeZone, at: instant) {
+        let standard = section?[isDST ? "daylight" : "standard"] as? String
+        if let standard, standard != generic {
+          return standard
+        }
+      }
+      if let generic {
         return generic
       }
     }
-    // No metazone generic name: ICU falls back to the generic location name — the
-    // country name with the region format when the zone is the country's primary
-    // zone, else the exemplar city with the region format (M3).
+    // No metazone (or no name in it): ICU falls back to the generic location name — the
+    // country name with the region format when the zone is the country's primary zone, else
+    // the exemplar city with the region format (M3).
     if let name = genericLocationName() {
       return name
     }
