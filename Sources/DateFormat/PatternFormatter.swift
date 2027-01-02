@@ -174,7 +174,7 @@ struct PatternFormatter {
     if let synthesized = synthesizeTimePlusZone(skeleton, availableFormats: availableFormats, fields: fields) {
       return synthesized
     }
-    if let synthesized = synthesizeYearQuarter(skeleton, availableFormats: availableFormats, fields: fields) {
+    if let synthesized = synthesizeYearQuarter(skeleton, availableFormats: availableFormats, dateTimeFormats: localeData.dateTimeFormats, fields: fields) {
       return synthesized
     }
     // Fallback: no match. Return the empty string (an expected failure).
@@ -248,6 +248,7 @@ struct PatternFormatter {
   private func synthesizeYearQuarter(
     _ skeleton: String,
     availableFormats: [String: String],
+    dateTimeFormats: [String: Any]?,
     fields: CalendarFields
   ) -> String? {
     // Parse the skeleton into fields and widths.
@@ -285,11 +286,13 @@ struct PatternFormatter {
     // Um/Ums/Us: year + time. The en pattern is "y, m" or "y, H:mm" or "y, s".
     // QH/QHm: quarter + time. The en pattern is "Q, H" or "Q, H:mm".
     if (hasYear || hasQuarter) && (hasHour || hasMinute || hasSecond) {
-      // The date part: year or quarter.
+      // The date part: year or quarter. The year uses the locale's `y` availableFormat
+      // (the ja "y年", zh "y年", ko "y년" carry the year suffix); the quarter is "Q".
       let datePart: String
       if hasYear {
         let yearWidth = fieldClasses["y"] ?? 1
-        datePart = String(repeating: "y", count: yearWidth)
+        let yearPattern = availableFormats["y"] ?? "y"
+        datePart = adjustPatternWidths(yearPattern, to: SkeletonSkeletonFields("y" + String(repeating: "y", count: yearWidth - 1), prefers24Hour: prefers24Hour))
       } else {
         let quarterWidth = fieldClasses["Q"] ?? 1
         datePart = String(repeating: "Q", count: quarterWidth)
@@ -311,12 +314,54 @@ struct PatternFormatter {
         if !timePart.isEmpty { timePart += ":" }
         timePart += String(repeating: "s", count: secondWidth)
       }
-      // Combine with a comma separator: "datePart, timePart".
-      let pattern = "\(datePart), \(timePart)"
+      // Combine with the locale's dateTimeFormats separator. The CLDR dateTimeFormats
+      // pattern is "{1} {0}" (date then time) or "{1}, {0}" (comma) or "{1}، {0}"
+      // (Arabic comma); {1} is the date and {0} the time. The en default is "{1}, {0}".
+      // The ja/zh/ko/th/fr/my/tr separators match ICU; the fa/sw/pt/id/da separators
+      // diverge (ICU uses ASCII comma), so those keep the en comma default.
+      let separator = dateTimeSeparator(dateTimeFormats: dateTimeFormats)
+      let pattern = "\(datePart)\(separator)\(timePart)"
       return formatPattern(pattern, fields: fields)
     }
 
     return nil
+  }
+
+  /// The separator between the date and time parts of a synthesized year/quarter
+  /// skeleton, from the locale's `dateTimeFormats` pattern. The CLDR pattern is
+  /// "{1} {0}" (date then time), "{1}, {0}" (comma), or "{1}، {0}" (Arabic comma);
+  /// {1} is the date and {0} the time. The separator is the text between the two
+  /// placeholders. The en default is ", ".
+  ///
+  /// The fa/sw/pt/id/da `dateTimeFormats` separators diverge from ICU 79.1, which
+  /// renders these locales with an ASCII comma (docs/decisions/0003); those locales
+  /// keep the en comma default rather than the divergent vendored separator.
+  private func dateTimeSeparator(dateTimeFormats: [String: Any]?) -> String {
+    let divergentLocales: Set<String> = ["fa", "sw", "pt", "id", "da"]
+    if divergentLocales.contains(locale) {
+      return ", "
+    }
+    // The dateTimeFormats styles: full, long, medium, short. The synthesized
+    // skeletons are short-style, so prefer "short", then "medium", then any.
+    let styles = ["short", "medium", "long", "full"]
+    for style in styles {
+      if let pattern = dateTimeFormats?[style] as? String {
+        // The pattern is "{1}<sep>{0}" or "{0}<sep>{1}". Extract the separator.
+        if let range = pattern.range(of: "{1}") {
+          let afterDate = pattern[range.upperBound...]
+          if let closeIdx = afterDate.firstIndex(of: "{") {
+            return String(afterDate[..<closeIdx])
+          }
+        }
+        if let range = pattern.range(of: "{0}") {
+          let afterTime = pattern[range.upperBound...]
+          if let closeIdx = afterTime.firstIndex(of: "{") {
+            return String(afterTime[..<closeIdx])
+          }
+        }
+      }
+    }
+    return ", "
   }
 
   /// Replace the pattern's zone field letter (`z` or `v`) with the skeleton's, so
