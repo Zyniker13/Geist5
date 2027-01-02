@@ -157,6 +157,21 @@ struct PatternFormatter {
       }
     }
     if let pattern = bestPattern {
+      // A full time skeleton plus the zone (`hmsz`, `hmszzzz`) whose locale
+      // `timeFormats` long/full carries the same fields with a 12-hour `h` hour
+      // and a zone renders as that `timeFormats` pattern, not the `hms`/`hmsv`
+      // availableFormat with the zone appended: ICU registers the `timeFormats`
+      // long/full as base skeletons when they carry a zone (ko `ahmsz` = "a h시
+      // m분 s초 z"), and the base-skeleton match (exact `z`) wins over the
+      // `hmsv` availableFormat (whose `v` needs replacing). The 24-hour locales
+      // (de "HH:mm:ss z", ja, zh, …) keep the availableFormat + zone because
+      // their `timeFormats` long hour is `H`, not the skeleton's `h`.
+      if let timeFmt = timeFormatsBaseSkeleton(for: skeleton) {
+        let formatted = formatPattern(timeFmt, fields: fields)
+        if !formatted.isEmpty {
+          return formatted
+        }
+      }
       // A stand-alone month skeleton (`L`/`LL`/`LLL`/`LLLL`) at a NAME width
       // (3–5) whose matched availableFormat carries a NUMERIC format month
       // (the bg `MMM` "MM.") must render as the stand-alone month NAME, not the
@@ -193,6 +208,74 @@ struct PatternFormatter {
     }
     // Fallback: no match. Return the empty string (an expected failure).
     return ""
+  }
+
+  /// The locale's `timeFormats` long/full pattern that ICU registers as a base
+  /// skeleton for a full time skeleton plus the zone (`hmsz`, `hmszzzz`), or nil
+  /// when the locale's `timeFormats` long/full does not carry the skeleton's
+  /// fields with a 12-hour `h` hour and a zone. ICU registers the `timeFormats`
+  /// long/full as base skeletons when they carry a zone (ko `ahmsz` = "a h시
+  /// m분 s초 z"); the 24-hour locales (de "HH:mm:ss z") do not match the 12-hour
+  /// `hmsz` skeleton, so they return nil and keep the availableFormat + zone.
+  private func timeFormatsBaseSkeleton(for skeleton: String) -> String? {
+    // The skeleton must be a full time skeleton plus the zone: h + m + s + z
+    // (the `hmsz`/`hmszzzz` skeletons). Only the `z` (generic) letter; the `v`
+    // skeletons match the `hmsv` availableFormat and are not affected.
+    guard skeleton == "hmsz" || skeleton == "hmszzzz" else { return nil }
+    let zoneWidth = skeleton == "hmszzzz" ? 4 : 1
+    // The locale's timeFormats long (for `hmsz`) or full (for `hmszzzz`).
+    let style = zoneWidth >= 4 ? "full" : "long"
+    guard let pattern = localeData.timeFormats[style], !pattern.isEmpty else { return nil }
+    // The timeFormats pattern must carry a 12-hour `h` hour, a minute, a second,
+    // and a zone of the skeleton's width. Parse the pattern's field letters.
+    var hasHour12 = false
+    var hasMinute = false
+    var hasSecond = false
+    var zoneLetterWidth = 0
+    var zoneLetter: Character?
+    var i = pattern.startIndex
+    var inQuote = false
+    while i < pattern.endIndex {
+      let c = pattern[i]
+      if c == "'" {
+        inQuote.toggle()
+        i = pattern.index(after: i)
+        continue
+      }
+      if inQuote {
+        i = pattern.index(after: i)
+        continue
+      }
+      if c.isLetter, let field = DateField(rawValue: String(c)) {
+        var width = 0
+        var runEnd = i
+        while runEnd < pattern.endIndex && pattern[runEnd] == c {
+          width += 1
+          runEnd = pattern.index(after: runEnd)
+        }
+        switch field {
+        case .hour12:
+          hasHour12 = true
+        case .minute:
+          hasMinute = true
+        case .second:
+          hasSecond = true
+        case .zoneGenericLocation, .zoneSpecific:
+          zoneLetter = c
+          zoneLetterWidth = width
+        default:
+          break
+        }
+        i = runEnd
+      } else {
+        i = pattern.index(after: i)
+      }
+    }
+    // Require a 12-hour hour, minute, second, and a zone of the skeleton's width.
+    guard hasHour12, hasMinute, hasSecond,
+      let zl = zoneLetter, zl == "z", zoneLetterWidth == zoneWidth
+    else { return nil }
+    return pattern
   }
 
   /// Synthesize a pattern for a time skeleton plus the zone field (`hmz`, `Hmz`,
