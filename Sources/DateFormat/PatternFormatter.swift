@@ -41,6 +41,17 @@ struct PatternFormatter {
   /// Format `fields` with the parsed `items`, returning the formatted string.
   func format(_ fields: CalendarFields, items: [PatternItem]) -> String {
     var out = ""
+    // Whether the pattern carries a minute or second field. ICU's B field
+    // (UDAT_FLEXIBLE_DAY_PERIOD_FIELD) computes its day period with
+    // `minute = 0; if (fHasMinute) minute = cal.get(MINUTE)` — so a pattern
+    // with no minute/second field leaves minute/second at 0, and the fixed
+    // noon check (hour==12 && minute==0 && second==0 && hasNoon()) passes for
+    // the whole hour 12; a pattern WITH a minute/second field fails the check
+    // at 12:33 and falls through to getDayPeriodForHour (afternoon). Verified
+    // (PyICU 79.1): th Bh/B = "เที่ยง" (noon) but Bhm/Bhms = "ในตอนบ่าย"
+    // (afternoon) at 12:33 JST.
+    let patternHasMinute = items.contains { if case .field(.minute, _) = $0 { return true }; return false }
+    let patternHasSecond = items.contains { if case .field(.second, _) = $0 { return true }; return false }
     for item in items {
       switch item {
       case .literal(let text):
@@ -50,7 +61,7 @@ struct PatternFormatter {
       case .field(let field, let width):
         // formatField digit-localizes its own numeric output (the localization
         // is width-dependent: Q width 1 is a number, Q width 3 is a name).
-        out += formatField(field, width: width, fields: fields)
+        out += formatField(field, width: width, fields: fields, patternHasMinute: patternHasMinute, patternHasSecond: patternHasSecond)
       }
     }
     return out
@@ -810,7 +821,7 @@ struct PatternFormatter {
   /// output to the locale's numbering system; the name fields (era, month/
   /// weekday/quarter/day-period names) keep their ASCII digits, which are part
   /// of the name.
-  private func formatField(_ field: DateField, width: Int, fields: CalendarFields) -> String {
+  private func formatField(_ field: DateField, width: Int, fields: CalendarFields, patternHasMinute: Bool = false, patternHasSecond: Bool = false) -> String {
     switch field {
     case .era:
       // G: the era name. Width 1–3: abbreviated; 4: wide; 5: narrow. The
@@ -897,8 +908,11 @@ struct PatternFormatter {
       // B: the flexible day period (midnight, in the morning, noon, in the
       // afternoon, in the evening, at night, …). The locale's day-period rule
       // set gives the hour ranges; the name comes from the locale's day-period
-      // names at the wide width.
-      return formatFlexibleDayPeriod(hour: fields.hour, width: width)
+      // names at the wide width. The fixed noon/midnight check depends on
+      // whether the pattern carries a minute/second field (ICU leaves minute/
+      // second at 0 when the pattern has none, so the fixed noon check passes
+      // for the whole hour 12 on a minute-less pattern).
+      return formatFlexibleDayPeriod(hour: fields.hour, width: width, patternHasMinute: patternHasMinute, patternHasSecond: patternHasSecond)
     case .zoneGenericLocation:
       // z: the generic time zone name (M3). Width 1–3 is the generic short,
       // width 4+ the generic long. The metazone/zone name for the instant's DST
@@ -1440,7 +1454,7 @@ struct PatternFormatter {
   /// and the hour selects the period whose range contains it. The period's name
   /// comes from the locale's day-period names (the `format` context, wide
   /// width). Returns "" when the locale has no rule set.
-  private func formatFlexibleDayPeriod(hour: Int, width: Int) -> String {
+  private func formatFlexibleDayPeriod(hour: Int, width: Int, patternHasMinute: Bool = false, patternHasSecond: Bool = false) -> String {
     let rules = GeneratedSupplemental.dayPeriodRules
     // The locale's rule set. The 'root' locale and locales with no rule set fall
     // back to the am/pm day period (the `a` field), not to English.
@@ -1485,6 +1499,27 @@ struct PatternFormatter {
         let atHour = Int(at.prefix(2)) ?? -1
         if hour == atHour {
           selected = period
+          break
+        }
+      }
+    }
+    // The ICU fixed noon check (hour==12 && minute==0 && second==0 &&
+    // hasNoon()) uses minute/second = 0 when the pattern carries no minute or
+    // second field (ICU's `minute = 0; if (fHasMinute) minute = cal.get(...)`).
+    // So on a minute-less pattern (B, Bh, EBh) the check passes for the whole
+    // hour 12 and the B field renders "noon"; on a pattern WITH a minute or
+    // second field (Bhm, Bhms, EBhm, EBhms) the check fails at 12:33 and falls
+    // through to the range match (afternoon). Verified (PyICU 79.1): th
+    // Bh/B = "เที่ยง" (noon) but Bhm/Bhms = "ในตอนบ่าย" (afternoon) at 12:33
+    // JST. The midnight `_at` does NOT behave this way (ICU gives "in the
+    // morning" at hour 0, not "midnight"), so the override is noon-only. The
+    // de-style locales with no noon day period keep the range match.
+    if hour == 12 && !patternHasMinute && !patternHasSecond {
+      for (period, rule) in ruleSet {
+        guard let rule = rule as? [String: Any] else { continue }
+        guard let at = rule["_at"] as? String else { continue }
+        if period == "noon" && (Int(at.prefix(2)) ?? -1) == 12 {
+          selected = "noon"
           break
         }
       }
