@@ -129,6 +129,30 @@ struct IntervalFormatter {
       }
     }
 
+    // ICU's genIntervalPattern field-letter prepend (exact-key form). When the
+    // skeleton (or its best match) still has no interval pattern for the
+    // greatest-difference field AND the field is NOT already in the skeleton, ICU
+    // prepends the field's letter to the skeleton and looks up the EXTENDED
+    // skeleton's interval pattern. Verified (ICU4C 79.1): the en Md skeleton has
+    // intervalFormats keys "d" and "M" but no "y"; for a year difference ICU
+    // looks up the extended skeleton "yMd" and finds its "y" pattern
+    // "M/d/y – M/d/y", giving "1/1/1970 – 1/1/1971" instead of dropping the
+    // year. This uses an EXACT key match on the extended skeleton (not the loose
+    // field-class best-match above, which mismatches extended skeletons like
+    // "yGyMMM" against "GyM" and regresses): the extended skeleton "yMd" is
+    // itself an intervalFormats key whose widths already match, so no width
+    // adjustment is needed. The guard matters: a skeleton that ALREADY carries
+    // the field (ar GyMMM with a month difference) must NOT prepend.
+    if intervalPattern == nil && !IntervalFormatter.skeletonContains(skeleton: skeleton, letter: letter) {
+      let extendedSkeleton = letter + skeleton
+      if let extendedPatterns = intervalFormats[extendedSkeleton] as? [String: String],
+        let extendedPattern = extendedPatterns[letter]
+      {
+        intervalPattern = extendedPattern
+        skeletonPatterns = nil
+      }
+    }
+
     if let intervalPattern {
       // Split the pattern into its first and second part at the first repeated
       // pattern letter (ICU's splitPatternInto2Part), then format each part
@@ -403,6 +427,23 @@ struct IntervalFormatter {
     return combining
       .replacingOccurrences(of: "{1}", with: yMdPattern)
       .replacingOccurrences(of: "{0}", with: timePattern)
+  }
+
+  /// Whether a skeleton already carries the given pattern letter (as a field,
+  /// not inside a quoted literal). Used to guard ICU's genIntervalPattern
+  /// field-letter prepend: the prepend only fires when the skeleton does NOT
+  /// already have the differing field (ar GyMMM with a month difference must not
+  /// prepend "M").
+  static func skeletonContains(skeleton: String, letter: String) -> Bool {
+    var inQuote = false
+    for ch in skeleton {
+      if ch == "'" {
+        inQuote.toggle()
+      } else if !inQuote, ch == letter.first! {
+        return true
+      }
+    }
+    return false
   }
 
   /// The best match skeleton's interval pattern for a greatest-difference field,
