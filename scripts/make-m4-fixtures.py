@@ -121,15 +121,24 @@ def main():
     interval_cases = []
     interval_input = []
     for locale in LOCALES:
+        # ICU resolves `fa` to the Persian and `th` to the Buddhist default
+        # calendar; the library implements only the proleptic Gregorian calendar
+        # (ROADMAP). Force ca=gregory on those locales' formatters so the
+        # fixtures exercise the Gregorian calendar the library targets, matching
+        # scripts/make-fixtures.py.
+        gen_locale = f"{locale}-U-ca-gregory" if locale in ("fa", "th") else locale
         for tz in TIME_ZONES:
             for (from_inst, to_inst) in INTERVAL_PAIRS:
                 for skel in INTERVAL_SKELETONS:
-                    interval_input.append(f"{skel} {locale} {tz} {from_inst} {to_inst}")
+                    interval_input.append(f"{skel} {gen_locale} {tz} {from_inst} {to_inst}")
     interval_lines = run_generator(interval_bin, interval_input)
     for line in interval_lines:
         obj = json.loads(line)
+        # Strip the -U-ca-gregory extension from the locale so the fixture is
+        # keyed by the base locale (fa/th), matching the main fixtures.
+        case_locale = obj["locale"].split("-U-")[0]
         interval_cases.append({
-            "locale": obj["locale"],
+            "locale": case_locale,
             "timeZone": obj["timeZone"],
             "instant": int(obj["instant"]),
             "to": obj["to"],
