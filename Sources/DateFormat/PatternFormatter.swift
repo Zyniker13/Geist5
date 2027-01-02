@@ -617,8 +617,23 @@ struct PatternFormatter {
               width = targetWidth
             }
           } else {
-            // Numeric field: the max of the skeleton and pattern widths.
-            width = max(targetWidth, patternWidth)
+            // Numeric field. ICU's adjustFieldTypes sets adjFieldLen to the
+            // REQUESTED skeleton's width (reqFieldLen) unless the pattern field
+            // and the skeleton field disagree on numeric-ness, or the matched
+            // availableFormat key's field length equals the skeleton's
+            // (skelFieldLen == reqFieldLen — an exact or same-width match), in
+            // which case the FOUND pattern's width wins. The library's earlier
+            // max(skeleton, pattern) was wrong: the ru "dd.MM" Md pattern
+            // matched by the MMd skeleton (month 2, day 1) must render day at
+            // the skeleton's width 1 ("1.01"), not the pattern's width 2.
+            if numericMismatch {
+              width = patternWidth
+            } else if let matched = matchedKeyFields,
+                      matched.classWidths[cls] == targetWidth {
+              width = patternWidth
+            } else {
+              width = targetWidth
+            }
           }
           out += String(repeating: c, count: width)
         } else {
@@ -1127,10 +1142,13 @@ struct PatternFormatter {
     /// The field classes whose output is a NAME (day of week, month, era, day
     /// period). A name field takes the skeleton's width outright in the width
     /// adjustment; the other (numeric and quarter) classes take the max of the
-    /// skeleton and pattern widths. The quarter is not a name class: the skeleton
-    /// "yQ" (Q width 1) matches "yQQQ" (Q width 3) and ICU keeps the pattern's
-    /// width 3 ("Q1"), so Q widens but never narrows like a numeric field.
-    static let nameClasses: Set<String> = ["dayOfWeek", "month", "G", "a", "b", "B"]
+    /// skeleton and pattern widths. The quarter is a name class at widths 3–5
+    /// (the abbreviated/wide/narrow names) and numeric at widths 1–2, like the
+    /// month: the skeleton "yQ" (Q width 1) matches "yQQQ" (Q width 3) and ICU
+    /// keeps the pattern's width 3 (the name), while a numeric skeleton Q stays
+    /// numeric. The nameClasses membership drives the numeric/non-numeric
+    /// mismatch check below; the width 1–2 vs 3–5 split is by `patternWidth`.
+    static let nameClasses: Set<String> = ["dayOfWeek", "month", "Q", "G", "a", "b", "B"]
 
     /// The set of field CLASSES present (order-independent), for the
     /// field-set comparison. The `j` skeleton field maps to the hour24 class for
