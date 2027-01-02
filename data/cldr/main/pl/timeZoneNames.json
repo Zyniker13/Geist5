@@ -1110,7 +1110,6 @@
             "British": {
               "long": {
                 "generic": "czas Wielka Brytania",
-                "standard": "czas uniwersalny",
                 "daylight": "brytyjski czas letni"
               }
             },
@@ -1399,7 +1398,6 @@
             "Irish": {
               "long": {
                 "generic": "czas irlandzki",
-                "standard": "czas uniwersalny",
                 "daylight": "Irlandia (czas letni)"
               }
             },

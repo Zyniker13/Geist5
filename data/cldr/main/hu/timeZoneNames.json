@@ -1042,7 +1042,6 @@
             "British": {
               "long": {
                 "generic": "brit időzóna",
-                "standard": "greenwichi középidő, téli idő",
                 "daylight": "brit nyári idő"
               }
             },
@@ -1339,7 +1338,6 @@
             "Irish": {
               "long": {
                 "generic": "ír időzóna",
-                "standard": "greenwichi középidő, téli idő",
                 "daylight": "ír nyári idő"
               }
             },

@@ -574,7 +574,6 @@
             "British": {
               "long": {
                 "generic": "Waktu British",
-                "standard": "Waktu Min Greenwich",
                 "daylight": "Waktu Musim Panas British"
               }
             },
@@ -851,7 +850,6 @@
             "Irish": {
               "long": {
                 "generic": "Waktu Ireland",
-                "standard": "Waktu Min Greenwich",
                 "daylight": "Waktu Piawai Ireland"
               }
             },

@@ -590,7 +590,6 @@
             "British": {
               "long": {
                 "generic": "Giờ Vương quốc Anh",
-                "standard": "Giờ Trung bình Greenwich",
                 "daylight": "Giờ mùa hè Vương quốc Anh"
               }
             },
@@ -869,7 +868,6 @@
             "Irish": {
               "long": {
                 "generic": "Giờ Ireland",
-                "standard": "Giờ Trung bình Greenwich",
                 "daylight": "Giờ chuẩn Ireland"
               }
             },

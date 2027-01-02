@@ -1926,7 +1926,6 @@
             "British": {
               "long": {
                 "generic": "영국 시간",
-                "standard": "그리니치 표준시",
                 "daylight": "영국 하계 표준시"
               }
             },
@@ -2205,7 +2204,6 @@
             "Irish": {
               "long": {
                 "generic": "아일랜드 시간",
-                "standard": "그리니치 표준시",
                 "daylight": "아일랜드 표준시"
               }
             },

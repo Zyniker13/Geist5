@@ -853,7 +853,6 @@
             "British": {
               "long": {
                 "generic": "Ison-Britannian aika",
-                "standard": "Greenwichin normaaliaika",
                 "daylight": "Ison-Britannian kesäaika"
               }
             },
@@ -1132,7 +1131,6 @@
             "Irish": {
               "long": {
                 "generic": "Irlannin aika",
-                "standard": "Greenwichin normaaliaika",
                 "daylight": "Irlannin kesäaika"
               }
             },

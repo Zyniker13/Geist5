@@ -758,7 +758,6 @@
             "British": {
               "long": {
                 "generic": "tidssone for Storbritannia",
-                "standard": "Greenwich middeltid",
                 "daylight": "sommertid for Storbritannia"
               }
             },
@@ -1055,7 +1054,6 @@
             "Irish": {
               "long": {
                 "generic": "tidssone for Irland",
-                "standard": "Greenwich middeltid",
                 "daylight": "normaltid for Irland"
               }
             },

@@ -637,12 +637,11 @@
             "British": {
               "long": {
                 "generic": "British Time",
-                "standard": "Greenwich Mean Time",
                 "daylight": "British Summer Time"
               },
               "short": {
-                "standard": "GMT",
-                "daylight": "BST"
+                "daylight": "BST",
+                "standard": "GMT"
               }
             },
             "Brunei": {
@@ -941,7 +940,6 @@
             "Irish": {
               "long": {
                 "generic": "Irish Time",
-                "standard": "Greenwich Mean Time",
                 "daylight": "Irish Standard Time"
               }
             },

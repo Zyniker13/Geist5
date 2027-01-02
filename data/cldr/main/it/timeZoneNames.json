@@ -810,7 +810,6 @@
             "British": {
               "long": {
                 "generic": "Ora del Regno Unito",
-                "standard": "Ora del meridiano di Greenwich",
                 "daylight": "Ora legale del Regno Unito"
               }
             },
@@ -1099,7 +1098,6 @@
             "Irish": {
               "long": {
                 "generic": "Ora dell’Irlanda",
-                "standard": "Ora del meridiano di Greenwich",
                 "daylight": "Ora legale dell’Irlanda"
               }
             },

@@ -802,7 +802,6 @@
             "British": {
               "long": {
                 "generic": "Ora Marii Britanii",
-                "standard": "Ora de Greenwich",
                 "daylight": "Ora de vară a Marii Britanii"
               }
             },
@@ -1094,7 +1093,6 @@
             "Irish": {
               "long": {
                 "generic": "Ora Irlandei",
-                "standard": "Ora de Greenwich",
                 "daylight": "Ora de vară a Irlandei"
               }
             },

@@ -1068,7 +1068,6 @@
             "British": {
               "long": {
                 "generic": "hora británica",
-                "standard": "hora del meridiano de Greenwich",
                 "daylight": "hora de verano británica"
               }
             },
@@ -1360,7 +1359,6 @@
             "Irish": {
               "long": {
                 "generic": "hora de Irlanda",
-                "standard": "hora del meridiano de Greenwich",
                 "daylight": "hora estándar de Irlanda"
               }
             },

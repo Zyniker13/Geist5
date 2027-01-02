@@ -681,7 +681,12 @@ struct PatternFormatter {
       let metazone = metazoneTable?[metazoneName] as? [String: Any]
     {
       let section = useLong ? (metazone["long"] as? [String: Any]) : (metazone["short"] as? [String: Any])
-      if let name = section?[key] as? String ?? section?["generic"] as? String {
+      // ICU's z field uses the metazone standard/daylight name for the instant's DST
+      // type and falls back to the localized GMT when the name is absent — it does
+      // NOT use the metazone generic name (the generic is the `v` field's name). The
+      // British/Irish metazones have no standard (the CLDR XML gives only generic and
+      // daylight), so Europe/London and Europe/Dublin render with the localized GMT.
+      if let name = section?[key] as? String {
         return name
       }
     }

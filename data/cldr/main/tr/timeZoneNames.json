@@ -928,7 +928,6 @@
             "British": {
               "long": {
                 "generic": "İngiltere Saati",
-                "standard": "Greenwich Ortalama Saati",
                 "daylight": "İngiltere Yaz Saati"
               }
             },
@@ -1207,7 +1206,6 @@
             "Irish": {
               "long": {
                 "generic": "İrlanda Saati",
-                "standard": "Greenwich Ortalama Saati",
                 "daylight": "İrlanda Standart Saati"
               }
             },

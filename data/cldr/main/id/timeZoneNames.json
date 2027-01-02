@@ -674,7 +674,6 @@
             "British": {
               "long": {
                 "generic": "Waktu Inggris",
-                "standard": "Waktu Greenwich",
                 "daylight": "Waktu Musim Panas Inggris"
               }
             },
@@ -962,7 +961,6 @@
             "Irish": {
               "long": {
                 "generic": "Waktu Irlandia",
-                "standard": "Waktu Greenwich",
                 "daylight": "Waktu Standar Irlandia"
               }
             },

@@ -874,7 +874,6 @@
             "British": {
               "long": {
                 "generic": "britansko vrijeme",
-                "standard": "univerzalno vrijeme",
                 "daylight": "britansko ljetno vrijeme"
               }
             },
@@ -1171,7 +1170,6 @@
             "Irish": {
               "long": {
                 "generic": "irsko vrijeme",
-                "standard": "univerzalno vrijeme",
                 "daylight": "irsko standardno vrijeme"
               }
             },

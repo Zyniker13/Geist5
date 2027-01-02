@@ -978,7 +978,6 @@
             "British": {
               "long": {
                 "generic": "britský čas",
-                "standard": "greenwichský střední čas",
                 "daylight": "britský letní čas"
               }
             },
@@ -1262,7 +1261,6 @@
             "Irish": {
               "long": {
                 "generic": "irský čas",
-                "standard": "greenwichský střední čas",
                 "daylight": "irský letní čas"
               }
             },
