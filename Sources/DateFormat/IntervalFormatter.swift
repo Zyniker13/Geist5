@@ -487,13 +487,16 @@ struct IntervalFormatter {
 
   /// Adjust a best match skeleton's interval pattern's field widths to the
   /// target skeleton's widths, following ICU's `adjustFieldWidth`. ICU only
-  /// INSERTS letters: when the pattern's run of a letter equals the best match
-  /// skeleton's field count for that class AND the target skeleton's count is
-  /// larger, it appends that many more of the letter (yMMMd "d–d MMM y" →
-  /// yMMMMd "d–d MMMM y"). It NEVER replaces a run with a different width, so a
-  /// numeric run (cs yMMMd "d.–d. M. y", month width 1) stays numeric under the
-  /// yMMMMd skeleton (width 4) — ICU gives cs "1.–2. 1. 1970" (numeric), not the
-  /// widened name "ledna". Verified (ICU4C 79.1).
+  /// INSERTS letters, and only when the pattern's run of a letter EQUALS the
+  /// best match skeleton's field count for that class (`fieldCount == count`)
+  /// AND the target skeleton's count is larger: it appends
+  /// `targetWidth - skeletonWidth` more of the letter (en yMMMd "d–d MMM y"
+  /// month run 3 == skeleton month width 3 → insert 1 → "d–d MMMM y"). It NEVER
+  /// replaces a run, and it does NOT fire when the pattern's run differs from
+  /// the skeleton's width — so cs yMMMd "d.–d. M. y" (month run 1) under the
+  /// yMMMd skeleton (month width 3) does NOT insert, and the cs yMMMMd month
+  /// stays the numeric "1." (ICU "1.–2. 1. 1970"), not the widened name
+  /// "ledna". Verified (ICU4C 79.1).
   static func adjustIntervalPatternWidths(
     _ pattern: String, fromKey: String, toSkeleton: String,
     formatter: PatternFormatter
@@ -504,16 +507,10 @@ struct IntervalFormatter {
     let targetFields = PatternFormatter.SkeletonSkeletonFields(
       toSkeleton, prefers24Hour: formatter.prefers24Hour
     )
-    // The number of letters to INSERT after each letter's run: the target's
-    // width minus the best match's width, when positive (ICU's
-    // `inputFieldCount > fieldCount` insert).
-    var insertCounts: [Character: Int] = [:]
-    for (field, bestWidth) in bestFields.widths {
-      let letter = field.rawValue.first ?? field.rawValue.first!
-      if let targetWidth = targetFields.widths[field], targetWidth > bestWidth {
-        insertCounts[letter] = targetWidth - bestWidth
-      }
-    }
+    // The number of letters to INSERT after each letter's run, keyed on the
+    // letter: the target's width minus the best match skeleton's width, but ONLY
+    // when the pattern's run of that letter equals the best match skeleton's
+    // width (ICU's `fieldCount == count` guard). Computed per run below.
     var out = ""
     var inQuote = false
     var i = pattern.startIndex
@@ -530,8 +527,7 @@ struct IntervalFormatter {
           i = next
         }
       } else if !inQuote, ch.isLetter {
-        // Count the run of this letter; keep it and insert the extra letters
-        // (ICU's insert-only adjustment).
+        // Count the run of this letter.
         var runEnd = i
         var runCount = 0
         while runEnd < pattern.endIndex && pattern[runEnd] == ch {
@@ -539,8 +535,16 @@ struct IntervalFormatter {
           runEnd = pattern.index(after: runEnd)
         }
         out += String(repeating: ch, count: runCount)
-        if let inserts = insertCounts[ch], inserts > 0 {
-          out += String(repeating: ch, count: inserts)
+        // Insert only when the run equals the best match skeleton's width for
+        // this letter's field class AND the target is wider (ICU's
+        // `fieldCount == count && inputFieldCount > fieldCount`).
+        if let field = dateField(for: ch),
+          let bestWidth = bestFields.widths[field],
+          runCount == bestWidth,
+          let targetWidth = targetFields.widths[field],
+          targetWidth > bestWidth
+        {
+          out += String(repeating: ch, count: targetWidth - bestWidth)
         }
         i = runEnd
       } else {
@@ -549,6 +553,12 @@ struct IntervalFormatter {
       }
     }
     return out
+  }
+
+  /// The `DateField` for a pattern letter (the interval patterns use the LDML
+  /// pattern letters M/d/y/…).
+  static func dateField(for ch: Character) -> DateField? {
+    DateField(rawValue: String(ch))
   }
 
   /// Whether the greatest-difference `field` is finer (smaller) than every
