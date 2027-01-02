@@ -378,7 +378,12 @@ struct PatternFormatter {
         while runEnd < pattern.endIndex && pattern[runEnd] == c {
           runEnd = pattern.index(after: runEnd)
         }
-        out += String(repeating: zoneLetter, count: skeletonZoneWidth)
+        // Keep the pattern's zone run width (ICU's adjustFieldTypes keeps the
+        // found pattern's field length for the zone): the el `Hmz` skeleton matches
+        // the `Hmv` availableFormat "HH:mm (vvvv)", and the `vvvv` stays width 4
+        // (the generic long name), not the skeleton's width 1.
+        let patternZoneWidth = pattern.distance(from: j, to: runEnd)
+        out += String(repeating: zoneLetter, count: patternZoneWidth)
         j = runEnd
         continue
       }
