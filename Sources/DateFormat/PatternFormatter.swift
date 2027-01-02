@@ -889,10 +889,13 @@ struct PatternFormatter {
     // country's designated primary zone.
     let isPrimary = singleZoneCountries.contains(country) || primaryZones[country] == timeZone
     // The location: the country name when primary, else the exemplar city.
+    // ICU's regionDisplayName returns the country CODE when the locale has no
+    // territory names (the root locale), so the root `v` field for
+    // Europe/London is "GB", not the localized GMT (icu4c tzgnames.cpp
+    // TZGNCore::getGenericLocationName: fLocaleDisplayNames->regionDisplayName).
     let location: String
     if isPrimary {
-      guard let countryName = localeData.territories?[country] else { return nil }
-      location = countryName
+      location = localeData.territories?[country] ?? country
     } else {
       location = exemplarCity()
     }
