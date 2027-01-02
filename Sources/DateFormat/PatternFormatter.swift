@@ -157,6 +157,20 @@ struct PatternFormatter {
       }
     }
     if let pattern = bestPattern {
+      // A stand-alone month skeleton (`L`/`LL`/`LLL`/`LLLL`) at a NAME width
+      // (3–5) whose matched availableFormat carries a NUMERIC format month
+      // (the bg `MMM` "MM.") must render as the stand-alone month NAME, not the
+      // numeric month: ICU's getBestRaw does not match the stand-alone month to
+      // the numeric-month availableFormat (its DT_DELTA field-type distance is
+      // too large) and synthesizes the stand-alone month name instead. The en/
+      // de/fr/ru `LLL` skeletons match the `MMM` "LLL" availableFormat (already
+      // a name at the same width), so this only fires when the matched pattern's
+      // month is numeric and narrower than the skeleton's name width.
+      if isStandaloneMonthNameSkeleton(skeleton, matchedPattern: pattern, skeletonFields: skeletonFields),
+        let name = standAloneMonthName(fields: fields, width: skeletonFields.classWidths["month"] ?? 3)
+      {
+        return name
+      }
       // The matched availableFormat may carry a zone field of the other letter
       // (`z` generic vs `v` specific — ICU has a single ZONE field type, so a
       // `Hmz` skeleton matches the `Hmv` availableFormat). Replace the pattern's
@@ -1276,6 +1290,33 @@ struct PatternFormatter {
     default:
       return String(month)
     }
+  }
+
+  /// Whether `skeleton` is a pure stand-alone month skeleton (`L` repeated) at a
+  /// NAME width (3–5) whose matched availableFormat pattern carries a NUMERIC
+  /// format month narrower than the skeleton's name width — the case where ICU
+  /// synthesizes the stand-alone month name instead of matching the numeric-month
+  /// availableFormat (the bg `LLL` → `MMM` "MM." case). Returns false for the
+  /// en/de/fr/ru `LLL` skeletons, whose `MMM` "LLL" pattern is already a name at
+  /// the same width.
+  private func isStandaloneMonthNameSkeleton(_ skeleton: String, matchedPattern: String, skeletonFields: SkeletonSkeletonFields) -> Bool {
+    // The skeleton must be purely `L` (one or more), at a name width (3–5).
+    guard !skeleton.isEmpty, skeleton.allSatisfy({ $0 == "L" }),
+      let width = skeletonFields.classWidths["month"], width >= 3, width <= 5
+    else { return false }
+    // The matched pattern's month must be a numeric format month (width 1–2),
+    // not already a name (width 3–5). Count the `M`/`L` run in the pattern.
+    var monthWidth = 0
+    for c in matchedPattern {
+      if c == "M" || c == "L" { monthWidth += 1 } else if c.isLetter { break }
+    }
+    return monthWidth >= 1 && monthWidth <= 2
+  }
+
+  /// The stand-alone month NAME for `fields` at `width` (3–5), localized.
+  private func standAloneMonthName(fields: CalendarFields, width: Int) -> String? {
+    guard width >= 3, width <= 5 else { return nil }
+    return formatMonth(fields.month, width: width, standAlone: true)
   }
 
   /// Format an era (AD/BC) with its width. Width 1–3: the abbreviated name;
