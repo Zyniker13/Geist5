@@ -97,8 +97,28 @@ struct IntervalFormatter {
     // 2. The locale's interval pattern for this greatest-difference field.
     let intervalFormats = (localeData.dateTimeFormats?["intervalFormats"] as? [String: Any]) ?? [:]
     let letter = IntervalFormatter.patternLetter(for: field)
-    let skeletonPatterns = intervalFormats[skeleton] as? [String: String]
-    let intervalPattern = skeletonPatterns?[letter]
+    var skeletonPatterns = intervalFormats[skeleton] as? [String: String]
+    var intervalPattern = skeletonPatterns?[letter]
+
+    // When the skeleton has no intervalFormats of its own, ICU finds the best
+    // match skeleton (the intervalFormats key whose field CLASSES equal the
+    // skeleton's, closest widths, smallest key on ties) and uses its interval
+    // pattern with the field widths adjusted to the skeleton (ICU
+    // genIntervalPattern + adjustFieldWidth). Verified (ICU4C 79.1): yMMMMd has
+    // no intervalFormats, so ICU uses the yMMMd "d" pattern "d–d MMM y" with
+    // the month extended to MMMM, giving ar "1–2 يناير 1970".
+    if intervalPattern == nil {
+      if let (bestKey, bestPatternForField) = IntervalFormatter.bestMatchSkeletonIntervalPattern(
+        skeleton: skeleton, letter: letter, intervalFormats: intervalFormats,
+        formatter: formatter
+      ) {
+        // Adjust the best match pattern's field widths to the skeleton's widths.
+        intervalPattern = IntervalFormatter.adjustIntervalPatternWidths(
+          bestPatternForField, fromKey: bestKey, toSkeleton: skeleton, formatter: formatter
+        )
+        skeletonPatterns = nil
+      }
+    }
 
     if let intervalPattern {
       // Split the pattern into its first and second part at the first repeated
@@ -227,6 +247,96 @@ struct IntervalFormatter {
     return combining
       .replacingOccurrences(of: "{1}", with: yMdPattern)
       .replacingOccurrences(of: "{0}", with: timePattern)
+  }
+
+  /// The best match skeleton's interval pattern for a greatest-difference field,
+  /// following ICU's `genIntervalPattern` best-match-skeleton lookup. When the
+  /// skeleton has no intervalFormats of its own, ICU finds the intervalFormats
+  /// key whose field CLASSES equal the skeleton's (closest widths, smallest key
+  /// on ties) and uses its interval pattern. Returns the best match key and its
+  /// interval pattern for the field, or nil when no intervalFormats key matches.
+  static func bestMatchSkeletonIntervalPattern(
+    skeleton: String, letter: String, intervalFormats: [String: Any],
+    formatter: PatternFormatter
+  ) -> (String, String)? {
+    // The skeleton's field classes (via the PatternFormatter's matcher).
+    let skeletonFields = PatternFormatter.SkeletonSkeletonFields(
+      skeleton, prefers24Hour: formatter.prefers24Hour
+    )
+    var bestKey: String?
+    var bestPattern: String?
+    var bestKeyFields: PatternFormatter.SkeletonSkeletonFields?
+    var bestDistance = Int.max
+    for (key, value) in intervalFormats {
+      // Skip the meta keys (intervalFormatFallback, intervalFormatRanges).
+      guard key != "intervalFormatFallback", key != "intervalFormatRanges" else { continue }
+      guard let patterns = value as? [String: String], let pattern = patterns[letter] else { continue }
+      let keyFields = PatternFormatter.SkeletonSkeletonFields(
+        key, prefers24Hour: formatter.prefers24Hour
+      )
+      if keyFields.fieldClassSet == skeletonFields.fieldClassSet {
+        let distance = keyFields.icuDistance(to: skeletonFields)
+        if distance < bestDistance || (distance == bestDistance && key < (bestKey ?? key)) {
+          bestDistance = distance
+          bestKey = key
+          bestPattern = pattern
+          bestKeyFields = keyFields
+        }
+      }
+    }
+    guard let bk = bestKey, let bp = bestPattern else { return nil }
+    return (bk, bp)
+  }
+
+  /// Adjust a best match skeleton's interval pattern's field widths to the
+  /// target skeleton's widths, following ICU's `adjustFieldWidth`. The interval
+  /// pattern is built from the best match skeleton's fields (e.g. yMMMd "d–d MMM y");
+  /// the target skeleton may have wider fields (yMMMMd "d–d MMMM y"). Each field
+  /// letter's run in the pattern is replaced with the target skeleton's width for
+  /// that field class.
+  static func adjustIntervalPatternWidths(
+    _ pattern: String, fromKey: String, toSkeleton: String,
+    formatter: PatternFormatter
+  ) -> String {
+    let targetFields = PatternFormatter.SkeletonSkeletonFields(
+      toSkeleton, prefers24Hour: formatter.prefers24Hour
+    )
+    // Map each field letter to the target skeleton's width for its class.
+    var letterWidths: [Character: Int] = [:]
+    for (field, width) in targetFields.widths {
+      let letter = field.rawValue.first ?? field.rawValue.first!
+      letterWidths[letter] = width
+    }
+    // Replace each field letter's run in the pattern with the target width.
+    var out = ""
+    var inQuote = false
+    var i = pattern.startIndex
+    while i < pattern.endIndex {
+      let ch = pattern[i]
+      if ch == "'" {
+        let next = pattern.index(after: i)
+        if next < pattern.endIndex && pattern[next] == "'" {
+          out += "''"
+          i = pattern.index(after: next)
+        } else {
+          inQuote.toggle()
+          out.append(ch)
+          i = next
+        }
+      } else if !inQuote, ch.isLetter, let targetWidth = letterWidths[ch] {
+        // Count the run of this letter and replace it with the target width.
+        var runEnd = i
+        while runEnd < pattern.endIndex && pattern[runEnd] == ch {
+          runEnd = pattern.index(after: runEnd)
+        }
+        out += String(repeating: ch, count: targetWidth)
+        i = runEnd
+      } else {
+        out.append(ch)
+        i = pattern.index(after: i)
+      }
+    }
+    return out
   }
 
   /// Whether the greatest-difference `field` is finer (smaller) than every
