@@ -126,12 +126,107 @@ struct IntervalFormatter {
       return formatter.formatSkeleton(fromFields, skeleton: skeleton)
     }
 
+    // The date+time interval fallback (ICU's genSeparateDateTimePtn date+time
+    // concatenation). When the greatest-difference field is a DATE field and the
+    // skeleton is TIME-ONLY (its best pattern carries no date field), ICU formats
+    // each end with the full date+time: the locale's yMd best pattern combined
+    // with the skeleton's time pattern via the locale's dateTimeFormats combining
+    // pattern, joined by the locale's intervalFormatFallback. Verified (ICU4C
+    // 79.1): en hm [0,86400] = "1/1/1970, 12:00 AM – 1/2/1970, 12:00 AM" (the en
+    // yMd "M/d/y" + the en dateTimeFormats "{1}, {0}" + the en hm "h:mm a"), ja
+    // hm [0,86400] = "1970/1/1 午前0:00～1970/1/2 午前0:00" (the ja yMd "y/M/d" +
+    // the ja "{1} {0}" + the ja hm "aK:mm", joined by the ja "～").
+    if IntervalFormatter.isDateField(field) && IntervalFormatter.isTimeOnlyPattern(bestPattern) {
+      if let dateTimeFormat = IntervalFormatter.dateDateTimePattern(
+        localeData: localeData, locale: locale, timePattern: bestPattern,
+        formatter: formatter
+      ) {
+        let fromText = formatter.formatPattern(dateTimeFormat, fields: fromFields)
+        let toText = formatter.formatPattern(dateTimeFormat, fields: toFields)
+        let fallback = (intervalFormats["intervalFormatFallback"] as? String) ?? "{0} – {1}"
+        return applyFallback(fallback, first: fromText, second: toText)
+      }
+    }
+
     // Fallback: the locale's intervalFormatFallback with both dates formatted
     // with the skeleton's best pattern.
     let fallback = (intervalFormats["intervalFormatFallback"] as? String) ?? "{0} – {1}"
     let fromText = formatter.formatSkeleton(fromFields, skeleton: skeleton)
     let toText = formatter.formatSkeleton(toFields, skeleton: skeleton)
     return applyFallback(fallback, first: fromText, second: toText)
+  }
+
+  /// Whether the field is a DATE field (era, year, month, or day), the fields
+  /// that trigger ICU's date+time interval concatenation.
+  static func isDateField(_ field: IntervalField) -> Bool {
+    switch field {
+    case .era, .year, .month, .day: return true
+    case .ampm, .hour, .minute, .second: return false
+    }
+  }
+
+  /// Whether a pattern is TIME-ONLY (carries an hour/minute/second/day-period
+  /// field but no date field). The date+time interval concatenation applies only
+  /// to time-only skeletons (a skeleton with a date field uses its own interval
+  /// pattern or the plain fallback).
+  static func isTimeOnlyPattern(_ pattern: String) -> Bool {
+    var hasTime = false
+    var hasDate = false
+    var inQuote = false
+    var i = pattern.startIndex
+    while i < pattern.endIndex {
+      let ch = pattern[i]
+      if ch == "'" {
+        let next = pattern.index(after: i)
+        if next < pattern.endIndex && pattern[next] == "'" {
+          i = pattern.index(after: next)
+        } else {
+          inQuote.toggle()
+        }
+      } else if !inQuote {
+        switch ch {
+        case "y", "M", "L", "d", "D", "E", "c", "G", "Q", "q", "w", "W", "u", "F", "g", "e":
+          hasDate = true
+        case "h", "H", "K", "k", "m", "s", "S", "a", "b", "B", "v", "z", "Z", "O", "X", "x", "V":
+          hasTime = true
+        default:
+          break
+        }
+      }
+      i = pattern.index(after: i)
+    }
+    return hasTime && !hasDate
+  }
+
+  /// The full date+time pattern for a time-only skeleton: the locale's yMd best
+  /// pattern combined with the skeleton's time pattern via the locale's
+  /// dateTimeFormats combining pattern (the "medium" combining, e.g. en
+  /// "{1}, {0}"). Returns nil when the locale has no yMd availableFormat or no
+  /// combining pattern.
+  static func dateDateTimePattern(
+    localeData: LocaleDateData, locale: String, timePattern: String,
+    formatter: PatternFormatter
+  ) -> String? {
+    // The locale's yMd best pattern (the date part).
+    let yMdPattern = formatter.bestPatternForSkeleton("yMd")
+    guard !yMdPattern.isEmpty else {
+      return nil
+    }
+    // The locale's dateTimeFormats combining pattern (short). ICU's date+time
+    // interval concatenation uses the SHORT combining pattern (verified: en
+    // short "{1}, {0}" → "1/1/1970, 12:00 AM", fr short "{1} {0}" →
+    // "01/01/1970 12:00 AM", ja short "{1} {0}" → "1970/1/1 午前0:00").
+    guard let dateTimeFormats = localeData.dateTimeFormats,
+      let combining = dateTimeFormats["short"] as? String
+    else {
+      return nil
+    }
+    // Substitute {1} (the date) with the yMd pattern and {0} (the time) with the
+    // time pattern. The CLDR dateTimeFormats convention: {0} is the TIME and {1}
+    // is the DATE (e.g. en "{1}, {0}" → "date, time").
+    return combining
+      .replacingOccurrences(of: "{1}", with: yMdPattern)
+      .replacingOccurrences(of: "{0}", with: timePattern)
   }
 
   /// Whether the greatest-difference `field` is finer (smaller) than every
