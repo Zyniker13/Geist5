@@ -157,8 +157,14 @@ struct PatternFormatter {
       }
     }
     if let pattern = bestPattern {
+      // The matched availableFormat may carry a zone field of the other letter
+      // (`z` generic vs `v` specific — ICU has a single ZONE field type, so a
+      // `Hmz` skeleton matches the `Hmv` availableFormat). Replace the pattern's
+      // zone letter with the skeleton's so the zone formats as the skeleton asked
+      // (`z` → the generic name "UTC", `v` → the specific name).
+      let adjusted0 = replaceZoneLetter(pattern, with: skeleton)
       // Adjust the pattern's field widths to the skeleton's widths.
-      let adjusted = adjustPatternWidths(pattern, to: skeletonFields, matchedKeyFields: bestKeyFields)
+      let adjusted = adjustPatternWidths(adjusted0, to: skeletonFields, matchedKeyFields: bestKeyFields)
       return formatPattern(adjusted, fields: fields)
     }
     // No availableFormat match. ICU's DateTimePatternGenerator synthesizes a
@@ -311,6 +317,75 @@ struct PatternFormatter {
     }
 
     return nil
+  }
+
+  /// Replace the pattern's zone field letter (`z` or `v`) with the skeleton's, so
+  /// a matched availableFormat of one zone letter formats as the other (ICU has a
+  /// single ZONE field type, so a `Hmz` skeleton matches the `Hmv` availableFormat
+  /// and the pattern's `v` is replaced by the skeleton's `z`). The zone letter and
+  /// its run width come from the skeleton; the pattern's zone run is replaced.
+  private func replaceZoneLetter(_ pattern: String, with skeleton: String) -> String {
+    // The skeleton's zone letter and width.
+    var skeletonZoneLetter: Character?
+    var skeletonZoneWidth = 0
+    var i = skeleton.startIndex
+    while i < skeleton.endIndex {
+      let c = skeleton[i]
+      if c == "z" || c == "v" {
+        var width = 0
+        var runEnd = i
+        while runEnd < skeleton.endIndex && skeleton[runEnd] == c {
+          width += 1
+          runEnd = skeleton.index(after: runEnd)
+        }
+        if width > skeletonZoneWidth {
+          skeletonZoneLetter = c
+          skeletonZoneWidth = width
+        }
+        i = runEnd
+      } else {
+        i = skeleton.index(after: i)
+      }
+    }
+    guard let zoneLetter = skeletonZoneLetter else { return pattern }
+    // Replace the pattern's zone run (a run of `z` or `v`) with the skeleton's
+    // zone letter at the skeleton's width. Quoted literals pass through.
+    var out = ""
+    var j = pattern.startIndex
+    while j < pattern.endIndex {
+      let c = pattern[j]
+      if c == "'" {
+        // Quoted literal: pass through verbatim.
+        out.append(c)
+        j = pattern.index(after: j)
+        while j < pattern.endIndex {
+          let q = pattern[j]
+          out.append(q)
+          j = pattern.index(after: j)
+          if q == "'" {
+            if j < pattern.endIndex && pattern[j] == "'" {
+              out.append("'")
+              j = pattern.index(after: j)
+              continue
+            }
+            break
+          }
+        }
+        continue
+      }
+      if c == "z" || c == "v" {
+        var runEnd = pattern.index(after: j)
+        while runEnd < pattern.endIndex && pattern[runEnd] == c {
+          runEnd = pattern.index(after: runEnd)
+        }
+        out += String(repeating: zoneLetter, count: skeletonZoneWidth)
+        j = runEnd
+        continue
+      }
+      out.append(c)
+      j = pattern.index(after: j)
+    }
+    return out
   }
 
   /// Adjust a pattern's field widths to match the requested skeleton's widths.
@@ -876,6 +951,11 @@ struct PatternFormatter {
         return "hour12"
       case .year, .yearSkeleton:
         return "y"
+      case .zoneGenericLocation, .zoneSpecific:
+        // ICU has a single ZONE field type: both `z` (generic location) and `v`
+        // (specific) map to it, so a `Hmz` skeleton matches the `Hmv` availableFormat
+        // ("HH:mm v", hour width 2) rather than the `Hm` one ("H:mm", hour width 1).
+        return "zone"
       default:
         return field.rawValue
       }
