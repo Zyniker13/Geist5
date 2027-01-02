@@ -96,7 +96,16 @@ struct IntervalFormatter {
 
     // 2. The locale's interval pattern for this greatest-difference field.
     let intervalFormats = (localeData.dateTimeFormats?["intervalFormats"] as? [String: Any]) ?? [:]
-    let letter = IntervalFormatter.patternLetter(for: field)
+    // The hour interval-pattern letter depends on the skeleton's hour field: the
+    // 24-hour skeletons (Hm, Hms, …) use "H", the 12-hour skeletons (hm, hms, …)
+    // use "h". ICU's CALENDAR_FIELD_TO_PATTERN_LETTER maps HOUR_OF_DAY to "H" and
+    // HOUR to "h"; the greatest-difference hour field maps to the skeleton's hour
+    // letter. Verified (ICU4C 79.1): the da Hm intervalFormats key is "H"
+    // ("HH.mm–HH.mm"), not "h", so looking up "h" misses it.
+    var letter = IntervalFormatter.patternLetter(for: field)
+    if field == .hour {
+      letter = skeleton.contains("H") ? "H" : "h"
+    }
     var skeletonPatterns = intervalFormats[skeleton] as? [String: String]
     var intervalPattern = skeletonPatterns?[letter]
 
