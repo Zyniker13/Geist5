@@ -112,6 +112,21 @@ public struct DateFormat {
     return formatter.format(fromInstant: fromInstant, toInstant: toInstant, skeleton: skeleton)
   }
 
+  /// Format a relative time (`offset` units from now) for the locale (M4).
+  ///
+  /// - parameters:
+  ///   - offset: the amount of units from now (positive future, negative past).
+  ///   - unit: the relative unit (year, quarter, month, week, day, hour, minute,
+  ///     second).
+  ///   - style: the format style (long, short, narrow).
+  ///   - numeric: when true, force the numeric form ("in 5 days"); when false,
+  ///     use the words form for the -2…2 offsets that have a `relative-type`
+  ///     word ("yesterday", "today", "tomorrow") and the numeric form otherwise.
+  public func formatRelative(offset: Int, unit: RelativeFormatter.Unit, style: RelativeFormatter.Style = .long, numeric: Bool = false) -> String {
+    let formatter = RelativeFormatter(localeData: dateData, locale: locale)
+    return formatter.format(offset: offset, unit: unit, style: style, numeric: numeric)
+  }
+
   /// The time zone's offset east of UTC at an instant, from the swift-tz
   /// database. Falls back to 0 (UTC) when the zone is unknown or the database
   /// cannot be loaded.
