@@ -120,9 +120,32 @@ enum ConformanceHarness {
     case "skeleton":
       guard let skeleton = c.detail["skeleton"] else { return "" }
       return fmt.format(instant: c.instant, skeleton: skeleton) ?? ""
+    case "interval":
+      // An interval case carries "from" and "to" (seconds since 1970) and a
+      // skeleton. The harness's `instant` field holds the "from" instant; the
+      // "to" instant is in the detail.
+      guard let skeleton = c.detail["skeleton"], let toStr = c.detail["to"], let to = Int(toStr) else { return "" }
+      return fmt.format(fromInstant: c.instant, toInstant: to, skeleton: skeleton) ?? ""
+    case "relative":
+      // A relative-time case carries "offset", "unit", "style", and "numeric".
+      guard let offsetStr = c.detail["offset"], let offset = Int(offsetStr),
+        let unitStr = c.detail["unit"], let unit = RelativeFormatter.Unit(rawValue: unitStr),
+        let styleStr = c.detail["style"], let style = relativeStyle(styleStr),
+        let numericStr = c.detail["numeric"], let numeric = Bool(numericStr)
+      else { return "" }
+      return fmt.formatRelative(offset: offset, unit: unit, style: style, numeric: numeric)
     default:
-      // Intervals and relative times land in M4.
       return ""
+    }
+  }
+
+  /// Map a relative-time style string to the `RelativeFormatter.Style`.
+  private static func relativeStyle(_ s: String) -> RelativeFormatter.Style? {
+    switch s {
+    case "long": return .long
+    case "short": return .short
+    case "narrow": return .narrow
+    default: return nil
     }
   }
 }
