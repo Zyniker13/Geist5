@@ -155,6 +155,27 @@ struct IntervalFormatter {
       return formatter.formatSkeleton(fromFields, skeleton: skeleton)
     }
 
+    // The same-day TIME range case for a date+time composite skeleton (ICU's
+    // fallbackFormat formatDatePlusTimeRange). When the greatest-difference field
+    // is a TIME field (ampm/hour/minute/second) and the skeleton is a date+time
+    // composite (it has both date and time fields), ICU shows the single date
+    // once, then the time range: the time range is formatted with the skeleton's
+    // time fields' interval pattern, the date with the skeleton's date fields'
+    // best pattern, and the two combined with the locale's dateTimeFormats
+    // combining pattern ({1} is the date, {0} is the time range). Verified
+    // (ICU4C 79.1): en yMdhm [0,3600] = "1/1/1970, 12:00 – 1:00 AM" (the en yMd
+    // "M/d/y" + the en dateTimeFormats "{1}, {0}" + the en hm time range
+    // "h:mm – h:mm a"), ja yMdhm [0,3600] = "1970/1/1 午前0時00分～1時00分".
+    if !IntervalFormatter.isDateField(field) && IntervalFormatter.isDateTimeComposite(skeleton) {
+      if let text = IntervalFormatter.datePlusTimeRange(
+        skeleton: skeleton, field: field, letter: letter,
+        fromFields: fromFields, toFields: toFields,
+        intervalFormats: intervalFormats, formatter: formatter
+      ) {
+        return text
+      }
+    }
+
     // The date+time interval fallback (ICU's genSeparateDateTimePtn date+time
     // concatenation). When the greatest-difference field is a DATE field and the
     // skeleton is TIME-ONLY (its best pattern carries no date field), ICU formats
@@ -225,6 +246,132 @@ struct IntervalFormatter {
       i = pattern.index(after: i)
     }
     return hasTime && !hasDate
+  }
+
+  /// Whether a skeleton is a date+time composite (it carries both a date field
+  /// and a time field), used by the same-day TIME range case.
+  static func isDateTimeComposite(_ skeleton: String) -> Bool {
+    var hasDate = false
+    var hasTime = false
+    var i = skeleton.startIndex
+    while i < skeleton.endIndex {
+      let ch = skeleton[i]
+      if ch.isLetter {
+        switch ch {
+        case "y", "M", "L", "d", "D", "E", "c", "G", "Q", "q", "w", "W", "u", "F", "g", "e":
+          hasDate = true
+        case "h", "H", "K", "k", "m", "s", "S", "a", "b", "B", "v", "z", "Z", "O", "X", "x", "V":
+          hasTime = true
+        default:
+          break
+        }
+      }
+      i = skeleton.index(after: i)
+    }
+    return hasDate && hasTime
+  }
+
+  /// The same-day TIME range for a date+time composite skeleton (ICU's
+  /// fallbackFormat formatDatePlusTimeRange): the single date formatted with the
+  /// skeleton's date fields' best pattern, the time range formatted with the
+  /// skeleton's time fields' interval pattern for the greatest-difference field,
+  /// and the two combined with the locale's dateTimeFormats combining pattern
+  /// ({1} is the date, {0} is the time range). Returns nil when the skeleton is
+  /// not a date+time composite or the time part has no interval pattern.
+  static func datePlusTimeRange(
+    skeleton: String, field: IntervalField, letter: String,
+    fromFields: CalendarFields, toFields: CalendarFields,
+    intervalFormats: [String: Any], formatter: PatternFormatter
+  ) -> String? {
+    // Split the skeleton into the date skeleton and the time skeleton.
+    var dateSkeleton = ""
+    var timeSkeleton = ""
+    var i = skeleton.startIndex
+    while i < skeleton.endIndex {
+      let ch = skeleton[i]
+      guard ch.isLetter else {
+        i = skeleton.index(after: i)
+        continue
+      }
+      var width = 0
+      var runEnd = i
+      while runEnd < skeleton.endIndex && skeleton[runEnd] == ch {
+        width += 1
+        runEnd = skeleton.index(after: runEnd)
+      }
+      let run = String(repeating: ch, count: width)
+      switch ch {
+      case "y", "M", "L", "d", "D", "E", "c", "G", "Q", "q", "w", "W", "u", "F", "g", "e":
+        dateSkeleton += run
+      case "h", "H", "K", "k", "m", "s", "S", "a", "b", "B", "v", "z", "Z", "O", "X", "x", "V":
+        timeSkeleton += run
+      default:
+        break
+      }
+      i = runEnd
+    }
+    guard !dateSkeleton.isEmpty, !timeSkeleton.isEmpty else { return nil }
+    // The time range: the time skeleton's interval pattern for the
+    // greatest-difference field. The hour letter follows the time skeleton's
+    // hour field (H for 24-hour, h for 12-hour).
+    var timeLetter = letter
+    if field == .hour {
+      timeLetter = timeSkeleton.contains("H") ? "H" : "h"
+    }
+    guard let timeRange = timeIntervalPattern(
+      timeSkeleton: timeSkeleton, letter: timeLetter,
+      intervalFormats: intervalFormats, formatter: formatter
+    ) else {
+      return nil
+    }
+    // Split the time range pattern into its first and second part and format
+    // each with the corresponding instant.
+    let splitPoint = splitPatternInto2Part(timeRange)
+    let chars = Array(timeRange)
+    let firstPart = String(chars[0..<splitPoint])
+    let secondPart = splitPoint < chars.count ? String(chars[splitPoint...]) : ""
+    var timeText = formatter.formatPattern(firstPart, fields: fromFields)
+    if !secondPart.isEmpty {
+      timeText += formatter.formatPattern(secondPart, fields: toFields)
+    }
+    // The single date: the date skeleton's best pattern.
+    let datePattern = formatter.bestPatternForSkeleton(dateSkeleton)
+    guard !datePattern.isEmpty else { return nil }
+    let dateText = formatter.formatPattern(datePattern, fields: fromFields)
+    // Combine with the locale's dateTimeFormats combining pattern ({1} is the
+    // date, {0} is the time range).
+    guard let dateTimeFormats = formatter.localeData.dateTimeFormats,
+      let combining = dateTimeFormats["short"] as? String
+    else {
+      return nil
+    }
+    return combining
+      .replacingOccurrences(of: "{1}", with: dateText)
+      .replacingOccurrences(of: "{0}", with: timeText)
+  }
+
+  /// The time skeleton's interval pattern for a greatest-difference field, using
+  /// the locale's intervalFormats (the time skeleton's own patterns, or the best
+  /// match skeleton's with the field widths adjusted).
+  static func timeIntervalPattern(
+    timeSkeleton: String, letter: String,
+    intervalFormats: [String: Any], formatter: PatternFormatter
+  ) -> String? {
+    let timePatterns = intervalFormats[timeSkeleton] as? [String: String]
+    if let pattern = timePatterns?[letter] {
+      return pattern
+    }
+    // Best match skeleton.
+    if let (_, bestPatternForField) = bestMatchSkeletonIntervalPattern(
+      skeleton: timeSkeleton, letter: letter, intervalFormats: intervalFormats,
+      formatter: formatter
+    ) {
+      return adjustIntervalPatternWidths(
+        bestPatternForField, fromKey: timeSkeleton, toSkeleton: timeSkeleton,
+        formatter: formatter
+      )
+    }
+    return nil
   }
 
   /// The full date+time pattern for a time-only skeleton: the locale's yMd best
