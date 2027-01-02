@@ -486,25 +486,34 @@ struct IntervalFormatter {
   }
 
   /// Adjust a best match skeleton's interval pattern's field widths to the
-  /// target skeleton's widths, following ICU's `adjustFieldWidth`. The interval
-  /// pattern is built from the best match skeleton's fields (e.g. yMMMd "d–d MMM y");
-  /// the target skeleton may have wider fields (yMMMMd "d–d MMMM y"). Each field
-  /// letter's run in the pattern is replaced with the target skeleton's width for
-  /// that field class.
+  /// target skeleton's widths, following ICU's `adjustFieldWidth`. ICU only
+  /// INSERTS letters: when the pattern's run of a letter equals the best match
+  /// skeleton's field count for that class AND the target skeleton's count is
+  /// larger, it appends that many more of the letter (yMMMd "d–d MMM y" →
+  /// yMMMMd "d–d MMMM y"). It NEVER replaces a run with a different width, so a
+  /// numeric run (cs yMMMd "d.–d. M. y", month width 1) stays numeric under the
+  /// yMMMMd skeleton (width 4) — ICU gives cs "1.–2. 1. 1970" (numeric), not the
+  /// widened name "ledna". Verified (ICU4C 79.1).
   static func adjustIntervalPatternWidths(
     _ pattern: String, fromKey: String, toSkeleton: String,
     formatter: PatternFormatter
   ) -> String {
+    let bestFields = PatternFormatter.SkeletonSkeletonFields(
+      fromKey, prefers24Hour: formatter.prefers24Hour
+    )
     let targetFields = PatternFormatter.SkeletonSkeletonFields(
       toSkeleton, prefers24Hour: formatter.prefers24Hour
     )
-    // Map each field letter to the target skeleton's width for its class.
-    var letterWidths: [Character: Int] = [:]
-    for (field, width) in targetFields.widths {
+    // The number of letters to INSERT after each letter's run: the target's
+    // width minus the best match's width, when positive (ICU's
+    // `inputFieldCount > fieldCount` insert).
+    var insertCounts: [Character: Int] = [:]
+    for (field, bestWidth) in bestFields.widths {
       let letter = field.rawValue.first ?? field.rawValue.first!
-      letterWidths[letter] = width
+      if let targetWidth = targetFields.widths[field], targetWidth > bestWidth {
+        insertCounts[letter] = targetWidth - bestWidth
+      }
     }
-    // Replace each field letter's run in the pattern with the target width.
     var out = ""
     var inQuote = false
     var i = pattern.startIndex
@@ -520,13 +529,19 @@ struct IntervalFormatter {
           out.append(ch)
           i = next
         }
-      } else if !inQuote, ch.isLetter, let targetWidth = letterWidths[ch] {
-        // Count the run of this letter and replace it with the target width.
+      } else if !inQuote, ch.isLetter {
+        // Count the run of this letter; keep it and insert the extra letters
+        // (ICU's insert-only adjustment).
         var runEnd = i
+        var runCount = 0
         while runEnd < pattern.endIndex && pattern[runEnd] == ch {
+          runCount += 1
           runEnd = pattern.index(after: runEnd)
         }
-        out += String(repeating: ch, count: targetWidth)
+        out += String(repeating: ch, count: runCount)
+        if let inserts = insertCounts[ch], inserts > 0 {
+          out += String(repeating: ch, count: inserts)
+        }
         i = runEnd
       } else {
         out.append(ch)
