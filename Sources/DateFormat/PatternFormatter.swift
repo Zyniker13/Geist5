@@ -174,7 +174,7 @@ struct PatternFormatter {
     if let synthesized = synthesizeTimePlusZone(skeleton, availableFormats: availableFormats, fields: fields) {
       return synthesized
     }
-    if let synthesized = synthesizeYearQuarter(skeleton, availableFormats: availableFormats, dateTimeFormats: localeData.dateTimeFormats, fields: fields) {
+    if let synthesized = synthesizeYearQuarter(skeleton, availableFormats: availableFormats, dateTimeFormats: localeData.dateTimeFormats, atTime: localeData.atTime, fields: fields) {
       return synthesized
     }
     // Fallback: no match. Return the empty string (an expected failure).
@@ -249,6 +249,7 @@ struct PatternFormatter {
     _ skeleton: String,
     availableFormats: [String: String],
     dateTimeFormats: [String: Any]?,
+    atTime: [String: Any]?,
     fields: CalendarFields
   ) -> String? {
     // Parse the skeleton into fields and widths.
@@ -311,14 +312,23 @@ struct PatternFormatter {
         hasSecond: hasSecond,
         availableFormats: availableFormats
       )
-      // Combine with the locale's dateTimeFormats separator. The CLDR dateTimeFormats
-      // pattern is "{1} {0}" (date then time) or "{1}, {0}" (comma) or "{1}، {0}"
-      // (Arabic comma); {1} is the date and {0} the time. The en default is "{1}, {0}".
-      // The ja/zh/ko/th/fr/my/tr separators match ICU; the fa/sw/pt/id/da separators
-      // diverge (ICU uses ASCII comma), so those keep the en comma default.
-      let separator = dateTimeSeparator(dateTimeFormats: dateTimeFormats)
-      let pattern = "\(datePart)\(separator)\(timePart)"
-      return formatPattern(pattern, fields: fields)
+      // Combine the date and time parts with the locale's combining pattern.
+      // ICU's DateTimePatternGenerator defaults to the "atTime" combining
+      // patterns for the Gregorian calendar (icu4c dtptngen.cpp: it loads
+      // "DateTimePatterns%atTime" first and only falls back to the standard
+      // "dateTimeFormats" when the atTime variant is missing). The atTime
+      // pattern is "{1} 'klo' {0}" (fi), "{0} {1}" (vi — time before date),
+      // "{1}, {0} 'ч'." (bg — the marker after the time), etc.; {1} is the
+      // date and {0} the time. The fa/sw/pt/id/da atTime separators diverge
+      // from ICU 79.1 (ICU renders them with an ASCII comma,
+      // docs/decisions/0003), so those five locales keep the en "{1}, {0}".
+      // Format the date and time parts first, then combine the formatted
+      // strings (applyCombining substitutes {0}/{1} and unquotes literals;
+      // passing unformatted patterns would have formatPattern re-parse them).
+      let dateFormatted = formatPattern(datePart, fields: fields)
+      let timeFormatted = formatPattern(timePart, fields: fields)
+      let combined = combiningPattern(dateTimeFormats: dateTimeFormats, atTime: atTime)
+      return applyCombining(combined, date: dateFormatted, time: timeFormatted)
     }
 
     return nil
@@ -333,32 +343,30 @@ struct PatternFormatter {
   /// The fa/sw/pt/id/da `dateTimeFormats` separators diverge from ICU 79.1, which
   /// renders these locales with an ASCII comma (docs/decisions/0003); those locales
   /// keep the en comma default rather than the divergent vendored separator.
-  private func dateTimeSeparator(dateTimeFormats: [String: Any]?) -> String {
+  private func combiningPattern(dateTimeFormats: [String: Any]?, atTime: [String: Any]?) -> String {
     let divergentLocales: Set<String> = ["fa", "sw", "pt", "id", "da"]
     if divergentLocales.contains(locale) {
-      return ", "
+      return "{1}, {0}"
     }
+    // ICU's DateTimePatternGenerator defaults to the "atTime" combining patterns
+    // for the Gregorian calendar (icu4c dtptngen.cpp: it loads
+    // "DateTimePatterns%atTime" first and only falls back to the standard
+    // "dateTimeFormats" when the atTime variant is missing).
+    let atTimeStandard = (atTime?["standard"] as? [String: String])
     // The dateTimeFormats styles: full, long, medium, short. The synthesized
     // skeletons are short-style, so prefer "short", then "medium", then any.
     let styles = ["short", "medium", "long", "full"]
     for style in styles {
-      if let pattern = dateTimeFormats?[style] as? String {
-        // The pattern is "{1}<sep>{0}" or "{0}<sep>{1}". Extract the separator.
-        if let range = pattern.range(of: "{1}") {
-          let afterDate = pattern[range.upperBound...]
-          if let closeIdx = afterDate.firstIndex(of: "{") {
-            return String(afterDate[..<closeIdx])
-          }
-        }
-        if let range = pattern.range(of: "{0}") {
-          let afterTime = pattern[range.upperBound...]
-          if let closeIdx = afterTime.firstIndex(of: "{") {
-            return String(afterTime[..<closeIdx])
-          }
-        }
+      if let pattern = atTimeStandard?[style] {
+        return pattern
       }
     }
-    return ", "
+    for style in styles {
+      if let pattern = dateTimeFormats?[style] as? String {
+        return pattern
+      }
+    }
+    return "{1}, {0}"
   }
 
   /// The time part of a synthesized year/quarter skeleton, built from the
